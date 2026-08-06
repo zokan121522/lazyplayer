@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, Integer, String, Text, func
+from sqlalchemy import JSON, DateTime, Float, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,7 +20,9 @@ class Movie(Base):
     overview: Mapped[str | None] = mapped_column(Text)
     poster_url: Mapped[str | None] = mapped_column(String(500))
     backdrop_url: Mapped[str | None] = mapped_column(String(500))
-    genres: Mapped[list] = mapped_column(JSONB, default=list)
+    genres: Mapped[list] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), default=list
+    )
     rating: Mapped[float | None] = mapped_column(Float)
     file_path: Mapped[str] = mapped_column(String(1000), unique=True, nullable=False)
     file_name: Mapped[str] = mapped_column(String(1000), nullable=False)

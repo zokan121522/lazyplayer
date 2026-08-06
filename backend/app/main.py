@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -5,6 +7,12 @@ from app.api.health import router as health_router
 from app.api.library import router as library_router
 from app.api.movies import router as movies_router
 from app.core.config import get_settings
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Schema is owned by Alembic migrations (run in the Docker entrypoint).
+    yield
 
 
 settings = get_settings()
