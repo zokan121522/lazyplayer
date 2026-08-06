@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -192,6 +193,7 @@ def test_episode_404_for_unknown(
     assert resp.status_code == 404
 
 
+@pytest.mark.asyncio
 async def test_enrich_series_folder_without_tmdb(db_session: Session) -> None:
     """Regression: enrich_series_folder must not crash when TMDB is not configured.
 
