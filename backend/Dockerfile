@@ -2,8 +2,9 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# curl needed for the healthcheck
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# curl needed for the healthcheck; ffmpeg needed by yt-dlp to mux trailers
+RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml .
 COPY app ./app

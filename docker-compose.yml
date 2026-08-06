@@ -27,6 +27,7 @@ services:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ${MEDIA_PATH}:/media:ro
+      - lazyplayer-data:/data
     depends_on:
       db:
         condition: service_healthy
@@ -48,3 +49,4 @@ services:
 
 volumes:
   pgdata:
+  lazyplayer-data:
