@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.repositories import series as repo
 from app.repositories.series import Series
+from app.services import metadata
 
 
 def _seed_series(db_session: Session) -> tuple[Series, list[int]]:
@@ -189,3 +190,20 @@ def test_episode_404_for_unknown(
     resp = client.get("/api/episodes/9999", headers=auth_headers)
 
     assert resp.status_code == 404
+
+
+async def test_enrich_series_folder_without_tmdb(db_session: Session) -> None:
+    """Regression: enrich_series_folder must not crash when TMDB is not configured.
+
+    ``folder_name`` was passed both inside ``fields`` and positionally, which
+    raised ``TypeError: upsert_by_folder() got multiple values for 'folder_name'``.
+    """
+    series = await metadata.enrich_series_folder(
+        db_session,
+        folder="Invasion",
+        title="Invasion",
+        year=None,
+    )
+
+    assert series.id is not None
+    assert series.folder_name == "Invasion"

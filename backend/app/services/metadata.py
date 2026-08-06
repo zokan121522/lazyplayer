@@ -6,14 +6,27 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.core.tmdb import TMDbClient, get_tmdb_client
+from app.core.config import get_settings
+from app.core.tmdb import TMDbClient
 from app.models.movie import Movie
 from app.models.series import Series
 from app.repositories import movies as repo
 from app.repositories import series as repo_series
+from app.repositories import settings as repo_settings
 from app.services.scanner import duration_seconds, parse_filename
 
 _TITLE_YEAR_RE = None  # kept for backwards-compat imports; parser lives in scanner
+
+
+def _tmdb_client(db: Session) -> TMDbClient:
+    """Build the TMDB client with the key persisted in the settings row.
+
+    The settings row is the source of truth for the API key (editable from the
+    Settings page); the environment variable is a fallback for bootstrapping.
+    """
+    cfg = repo_settings.get(db)
+    key = cfg.tmdb_api_key if cfg else get_settings().tmdb_api_key
+    return TMDbClient(key)
 
 
 async def enrich_file(
@@ -26,7 +39,7 @@ async def enrich_file(
     When TMDB has no match, the movie is stored with the parsed title only.
     """
     title, year = parse_filename(path.stem)
-    client = tmdb or get_tmdb_client()
+    client = tmdb or _tmdb_client(db)
     if isinstance(client, TMDbClient) and not client.configured:
         # TMDB not configured — store the parsed title only, no network calls.
         return repo.upsert_by_file_path(
@@ -84,7 +97,7 @@ async def enrich_series_folder(
     tmdb: TMDbClient | None = None,
 ) -> Series:
     """Upsert a series by folder name, enriched with TMDB when configured."""
-    client = tmdb or get_tmdb_client()
+    client = tmdb or _tmdb_client(db)
     fields: dict = {"folder_name": folder, "title": title, "year": year}
     if isinstance(client, TMDbClient) and client.configured:
         found = await client.search_tv(title, year=year)
@@ -102,7 +115,7 @@ async def enrich_series_folder(
                     "rating": found["rating"],
                 }
             )
-    series, _ = repo_series.upsert_by_folder(db, folder, **fields)
+    series, _ = repo_series.upsert_by_folder(db, **fields)
     return series
 
 

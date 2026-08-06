@@ -81,3 +81,24 @@ def test_empty_tmdb_key_keeps_existing(
     assert resp.json()["movies_dir"] == "OtraCarpeta"
     assert resp.json()["tmdb_key_set"] is True
     assert repo.get(db_session).tmdb_api_key == "existing-key"
+
+
+def test_tmdb_client_uses_persisted_key(db_session: Session) -> None:
+    """The enrichment client must use the key saved in the settings row."""
+    from app.services import metadata
+
+    repo.update(db_session, tmdb_api_key="persisted-key-456")
+
+    client = metadata._tmdb_client(db_session)
+
+    assert client.configured is True
+    assert client._api_key == "persisted-key-456"
+
+
+def test_tmdb_client_unconfigured_without_key(db_session: Session) -> None:
+    """Without a persisted key the client reports as not configured."""
+    from app.services import metadata
+
+    repo.update(db_session, tmdb_api_key="")
+
+    assert metadata._tmdb_client(db_session).configured is False

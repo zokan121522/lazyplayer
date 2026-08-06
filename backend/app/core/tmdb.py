@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import httpx
 
-from app.core.config import get_settings
-
 _GENRE_IDS: dict[int, str] = {
     28: "Acción",
     12: "Aventura",
@@ -99,12 +97,6 @@ class TMDbClient:
             "genres": _genres(raw),
             "rating": raw.get("vote_average"),
         }
-
-
-def get_tmdb_client() -> TMDbClient:
-    """Factory returning the default client bound to app settings."""
-    settings = get_settings()
-    return TMDbClient(settings.tmdb_api_key)
 
 
 def _extract_year(release_date: str | None) -> int | None:
