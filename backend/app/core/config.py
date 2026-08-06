@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     tmdb_api_key: str = ""
     tmdb_base_url: str = "https://api.themoviedb.org/3"
     media_path: str = "/media"
+    data_dir: str = "/data"
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://localhost:5173",
