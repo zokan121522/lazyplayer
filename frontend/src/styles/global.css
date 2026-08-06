@@ -4,9 +4,10 @@
   --surface-hover: #232323;
   --text: #e5e5e5;
   --muted: #a3a3a3;
-  --accent: #e50914;
-  --accent-hover: #f6121d;
-  --progress: #e50914;
+  --accent: #00c853;
+  --accent-hover: #00e676;
+  --progress: #00c853;
+  --error: #e50914;
   --nav-h: 68px;
 }
 
@@ -225,7 +226,7 @@ img {
 }
 
 .home__error {
-  color: var(--accent);
+  color: var(--error);
 }
 
 /* ─── Row (horizontal catalog rows) ─── */
@@ -401,6 +402,49 @@ img {
   color: #fff;
 }
 
+/* ─── Favorite heart (cards + modals) ─── */
+
+.favorite-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease,
+    border-color 0.15s ease, color 0.15s ease;
+}
+
+.favorite-btn:hover {
+  transform: scale(1.12);
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.favorite-btn--active {
+  color: #ff4d5a;
+  border-color: rgba(255, 77, 90, 0.6);
+}
+
+.movie-card__favorite {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 4;
+}
+
+.series-card__favorite {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 4;
+}
+
 /* ─── Movie modal ─── */
 
 .modal {
@@ -498,6 +542,16 @@ img {
   font-weight: 700;
 }
 
+.modal__title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.modal__title-row .modal__title {
+  min-width: 0;
+}
+
 .modal__meta {
   display: flex;
   flex-wrap: wrap;
@@ -514,6 +568,29 @@ img {
   display: flex;
   gap: 0.75rem;
   margin-top: 0.25rem;
+}
+
+/* ─── Trailer modal ─── */
+
+.modal__panel--trailer {
+  width: min(100%, 960px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.trailer-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: none;
+  background: #000;
+}
+
+.trailer-frame--missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
 }
 
 /* ─── Player ─── */
@@ -564,7 +641,7 @@ img {
   justify-content: center;
   padding: 2rem;
   background:
-    radial-gradient(ellipse at top, rgba(229, 9, 20, 0.12), transparent 60%),
+    radial-gradient(ellipse at top, rgba(0, 200, 83, 0.12), transparent 60%),
     var(--bg);
 }
 
