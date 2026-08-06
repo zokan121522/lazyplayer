@@ -1,6 +1,7 @@
 import type {
   AuthResponse,
   Episode,
+  FavoritesResponse,
   Movie,
   ScanResult,
   Series,
@@ -41,6 +42,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!resp.ok) {
     throw new Error(`${resp.status} ${resp.statusText}`);
+  }
+  // 204 No Content (and other empty bodies) must not go through resp.json().
+  if (resp.status === 204) {
+    return undefined as T;
   }
   return resp.json() as Promise<T>;
 }
@@ -95,6 +100,17 @@ export const api = {
         progress_sec: progressSec,
         duration_sec: durationSec ?? null,
       }),
+    }),
+
+  // Favorites
+  getFavorites: () => request<FavoritesResponse>('/api/favorites'),
+  setMovieFavorite: (id: number, favorite: boolean) =>
+    request<void>(`/api/movies/${id}/favorite`, {
+      method: favorite ? 'POST' : 'DELETE',
+    }),
+  setSeriesFavorite: (id: number, favorite: boolean) =>
+    request<void>(`/api/series/${id}/favorite`, {
+      method: favorite ? 'POST' : 'DELETE',
     }),
 
   // Library

@@ -9,9 +9,11 @@ export interface Movie {
   backdrop_url: string | null;
   genres: string[];
   rating: number | null;
+  trailer_url: string | null;
   duration_sec: number | null;
   progress_sec: number;
   progress_percent: number;
+  is_favorite: boolean;
   created_at: string;
 }
 
@@ -53,7 +55,9 @@ export interface Series {
   backdrop_url: string | null;
   genres: string[];
   rating: number | null;
+  trailer_url: string | null;
   episode_count: number;
+  is_favorite: boolean;
 }
 
 export interface Episode {
@@ -76,4 +80,16 @@ export interface Season {
 export interface SeriesDetail extends Series {
   episode_count: number;
   seasons: Season[];
+}
+
+export type MediaType = 'movie' | 'series';
+
+/** Item returned by GET /api/favorites — a movie or series with a discriminator. */
+export type FavoriteItem =
+  | (Movie & { media_type: 'movie' })
+  | (Series & { media_type: 'series' });
+
+export interface FavoritesResponse {
+  movies: FavoriteItem[];
+  series: FavoriteItem[];
 }

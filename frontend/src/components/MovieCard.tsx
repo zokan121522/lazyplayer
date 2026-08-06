@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { Movie } from '../types/movie';
 import { formatDuration, placeholderHue } from '../utils/format';
+import FavoriteButton from './FavoriteButton';
 
 interface Props {
   movie: Movie;
@@ -21,6 +22,12 @@ export default function MovieCard({ movie }: Props) {
       <div className="movie-card__media" style={placeholder}>
         {art && <img src={art} alt={movie.title} loading="lazy" />}
         <div className="movie-card__shade" />
+        <FavoriteButton
+          mediaId={movie.id}
+          favorite={movie.is_favorite}
+          kind="movie"
+          className="movie-card__favorite"
+        />
         {movie.progress_percent > 0 && (
           <div className="movie-card__progress">
             <div

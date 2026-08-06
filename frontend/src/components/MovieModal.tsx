@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { Movie } from '../types/movie';
 import {
@@ -6,6 +6,8 @@ import {
   formatTimestamp,
   placeholderHue,
 } from '../utils/format';
+import FavoriteButton from './FavoriteButton';
+import TrailerModal from './TrailerModal';
 
 interface Props {
   movie: Movie;
@@ -13,6 +15,8 @@ interface Props {
 }
 
 export default function MovieModal({ movie, onClose }: Props) {
+  const [showTrailer, setShowTrailer] = useState(false);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -46,7 +50,14 @@ export default function MovieModal({ movie, onClose }: Props) {
           )}
         </div>
         <div className="modal__body">
-          <h2 className="modal__title">{movie.title}</h2>
+          <div className="modal__title-row">
+            <h2 className="modal__title">{movie.title}</h2>
+            <FavoriteButton
+              mediaId={movie.id}
+              favorite={movie.is_favorite}
+              kind="movie"
+            />
+          </div>
           <p className="modal__meta">
             {movie.year != null && <span>{movie.year}</span>}
             {movie.rating != null && <span>★ {movie.rating.toFixed(1)}</span>}
@@ -69,9 +80,25 @@ export default function MovieModal({ movie, onClose }: Props) {
                 Resume at {formatTimestamp(movie.progress_sec)}
               </Link>
             )}
+            {movie.trailer_url && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => setShowTrailer(true)}
+              >
+                <span className="btn__icon">▷</span> Trailer
+              </button>
+            )}
           </div>
         </div>
       </div>
+      {showTrailer && movie.trailer_url && (
+        <TrailerModal
+          url={movie.trailer_url}
+          title={movie.title}
+          onClose={() => setShowTrailer(false)}
+        />
+      )}
     </div>
   );
 }

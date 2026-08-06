@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import { api } from '../api/client';
 import type { SeriesDetail } from '../types/movie';
 import { formatDuration, formatTimestamp, placeholderHue } from '../utils/format';
+import FavoriteButton from './FavoriteButton';
+import TrailerModal from './TrailerModal';
 
 interface Props {
   seriesId: number;
@@ -12,6 +14,7 @@ interface Props {
 export default function SeriesModal({ seriesId, onClose }: Props) {
   const [series, setSeries] = useState<SeriesDetail | null>(null);
   const [activeSeason, setActiveSeason] = useState(1);
+  const [showTrailer, setShowTrailer] = useState(false);
 
   useEffect(() => {
     api.getSeries(seriesId).then(setSeries).catch(() => setSeries(null));
@@ -46,7 +49,14 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
         </button>
         <div className="modal__hero" style={hero} />
         <div className="modal__body">
-          <h2 className="modal__title">{series.title}</h2>
+          <div className="modal__title-row">
+            <h2 className="modal__title">{series.title}</h2>
+            <FavoriteButton
+              mediaId={series.id}
+              favorite={series.is_favorite}
+              kind="series"
+            />
+          </div>
           <p className="modal__meta">
             {series.year != null && <span>{series.year}</span>}
             {series.rating != null && <span>★ {series.rating.toFixed(1)}</span>}
@@ -56,6 +66,17 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
           <p className="modal__overview">
             {series.overview || 'No overview available for this title yet.'}
           </p>
+          {series.trailer_url && (
+            <div className="modal__actions">
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => setShowTrailer(true)}
+              >
+                <span className="btn__icon">▷</span> Trailer
+              </button>
+            </div>
+          )}
         </div>
 
         {seasons.length > 1 && (
@@ -118,6 +139,13 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
           ))}
         </ul>
       </div>
+      {showTrailer && series.trailer_url && (
+        <TrailerModal
+          url={series.trailer_url}
+          title={series.title}
+          onClose={() => setShowTrailer(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Movie } from '../types/movie';
 import { formatDuration, placeholderHue } from '../utils/format';
+import TrailerModal from './TrailerModal';
 
 interface Props {
   movie: Movie | null;
@@ -8,6 +10,8 @@ interface Props {
 }
 
 export default function Hero({ movie, onMoreInfo }: Props) {
+  const [showTrailer, setShowTrailer] = useState(false);
+
   if (!movie) return null;
 
   const hue = placeholderHue(movie.id);
@@ -37,11 +41,27 @@ export default function Hero({ movie, onMoreInfo }: Props) {
           <Link to={`/watch/${movie.id}`} className="btn btn--play">
             <span className="btn__icon">▶</span> Play
           </Link>
+          {movie.trailer_url && (
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setShowTrailer(true)}
+            >
+              <span className="btn__icon">▷</span> Trailer
+            </button>
+          )}
           <button className="btn btn--ghost" onClick={onMoreInfo}>
             <span className="btn__icon">ⓘ</span> More Info
           </button>
         </div>
       </div>
+      {showTrailer && movie.trailer_url && (
+        <TrailerModal
+          url={movie.trailer_url}
+          title={movie.title}
+          onClose={() => setShowTrailer(false)}
+        />
+      )}
     </section>
   );
 }

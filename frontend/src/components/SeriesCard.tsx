@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { Series } from '../types/movie';
 import { placeholderHue } from '../utils/format';
+import FavoriteButton from './FavoriteButton';
 
 interface Props {
   series: Series;
@@ -21,6 +22,12 @@ export default function SeriesCard({ series }: Props) {
       <div className="series-card__media" style={placeholder}>
         {art && <img src={art} alt={series.title} loading="lazy" />}
         <div className="series-card__shade" />
+        <FavoriteButton
+          mediaId={series.id}
+          favorite={series.is_favorite}
+          kind="series"
+          className="series-card__favorite"
+        />
         <div className="series-card__meta">
           <h3 className="series-card__name">{series.title}</h3>
           <p className="series-card__sub">

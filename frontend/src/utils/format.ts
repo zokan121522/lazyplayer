@@ -21,3 +21,17 @@ export function formatTimestamp(totalSeconds: number): string {
 export function placeholderHue(id: number): number {
   return (id * 47) % 360;
 }
+
+/**
+ * Convert a YouTube watch URL (https://www.youtube.com/watch?v=KEY) into an
+ * embeddable iframe src (https://www.youtube-nocookie.com/embed/KEY). Returns
+ * null for anything that is not a plain YouTube watch link.
+ */
+export function youtubeEmbedUrl(url: string | null): string | null {
+  if (!url) return null;
+  const match = url.match(
+    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]+)/,
+  );
+  if (!match) return null;
+  return `https://www.youtube-nocookie.com/embed/${match[1]}?autoplay=1&rel=0`;
+}
