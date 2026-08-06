@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.movie import Movie
@@ -28,13 +28,17 @@ def list_movies(db: Session) -> list[Movie]:
 
 def list_in_progress(db: Session, user_id: int) -> list[Movie]:
     """Return movies with partial progress for a user ('Continue watching')."""
+    effective_duration = func.coalesce(Movie.duration_sec, UserProgress.duration_sec)
     stmt = (
         select(Movie)
         .join(UserProgress, UserProgress.movie_id == Movie.id)
         .where(
             UserProgress.user_id == user_id,
             UserProgress.progress_sec > 0,
-            UserProgress.progress_sec < Movie.duration_sec,
+            or_(
+                effective_duration.is_(None),
+                UserProgress.progress_sec < effective_duration,
+            ),
         )
         .order_by(UserProgress.updated_at.desc())
     )
@@ -84,6 +88,12 @@ def upsert_progress(
         row.progress_sec = progress_sec
         if duration_sec is not None:
             row.duration_sec = duration_sec
+    # Propagate the player-reported duration back to the movie row so that
+    # continue-watching can rely on it even when enrichment has not run yet.
+    if duration_sec is not None:
+        movie = db.get(Movie, movie_id)
+        if movie is not None and movie.duration_sec is None:
+            movie.duration_sec = duration_sec
     db.commit()
     db.refresh(row)
     return row

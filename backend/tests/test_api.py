@@ -67,6 +67,82 @@ def test_continue_watching_row(
     assert data[0]["title"] == "Interstellar"
 
 
+def test_continue_watching_uses_progress_duration_when_movie_duration_null(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session
+) -> None:
+    """Movies whose duration_sec is NULL (enrichment not run yet) must still
+    appear in continue-watching, using the player-reported duration."""
+    movie, _ = repo.upsert_by_file_path(
+        db_session,
+        file_path="/media/Supergirl.2026.mp4",
+        file_name="Supergirl.2026.mp4",
+        title="Supergirl",
+    )  # duration_sec stays NULL on the movie row
+    assert movie.duration_sec is None
+
+    client.post(
+        f"/api/movies/{movie.id}/progress",
+        headers=auth_headers,
+        json={"progress_sec": 10, "duration_sec": 6494},
+    )
+
+    resp = client.get("/api/movies/continue-watching", headers=auth_headers)
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["id"] == movie.id
+
+
+def test_continue_watching_includes_unknown_duration_progress(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session
+) -> None:
+    """Progress with no duration at all (movie and progress both NULL) should
+    not be hidden: progress_sec > 0 is enough to consider it 'in progress'."""
+    movie, _ = repo.upsert_by_file_path(
+        db_session,
+        file_path="/media/Mystery.2026.mp4",
+        file_name="Mystery.2026.mp4",
+        title="Mystery",
+    )
+    client.post(
+        f"/api/movies/{movie.id}/progress",
+        headers=auth_headers,
+        json={"progress_sec": 120},
+    )
+
+    resp = client.get("/api/movies/continue-watching", headers=auth_headers)
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["id"] == movie.id
+
+
+def test_save_progress_propagates_duration_to_movie(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session
+) -> None:
+    """The player-reported duration must be written back to the movie row so
+    future continue-watching queries work even before enrichment runs."""
+    movie, _ = repo.upsert_by_file_path(
+        db_session,
+        file_path="/media/TRON.Ares.2025.mp4",
+        file_name="TRON.Ares.2025.mp4",
+        title="TRON: Ares",
+    )
+    assert movie.duration_sec is None
+
+    client.post(
+        f"/api/movies/{movie.id}/progress",
+        headers=auth_headers,
+        json={"progress_sec": 58, "duration_sec": 7198},
+    )
+
+    refreshed = repo.get_by_id(db_session, movie.id)
+    assert refreshed is not None
+    assert refreshed.duration_sec == 7198
+
+
 def test_save_progress(
     client: TestClient, auth_headers: dict[str, str], db_session: Session
 ) -> None:
