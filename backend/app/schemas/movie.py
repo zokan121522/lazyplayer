@@ -32,3 +32,4 @@ class ProgressUpdate(BaseModel):
     """Request body for saving watch progress."""
 
     progress_sec: int
+    duration_sec: int | None = None
