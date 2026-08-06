@@ -27,6 +27,10 @@ class Series(Base):
     )
     rating: Mapped[float | None] = mapped_column(Float)
     trailer_url: Mapped[str | None] = mapped_column(String(500))
+    trailer_path: Mapped[str | None] = mapped_column(String(1000))
+    trailer_status: Mapped[str] = mapped_column(
+        String(20), default="none", server_default="none"
+    )
     folder_name: Mapped[str] = mapped_column(
         String(500), unique=True, index=True, nullable=False
     )
