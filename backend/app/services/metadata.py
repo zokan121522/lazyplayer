@@ -60,6 +60,7 @@ async def enrich_file(
             year=year,
             duration_sec=duration_seconds(path),
         )
+    trailer = await client.movie_videos(found["tmdb_id"])
     return repo.upsert_by_file_path(
         db,
         file_path=str(path),
@@ -73,6 +74,7 @@ async def enrich_file(
         backdrop_url=found["backdrop_url"],
         genres=found["genres"],
         rating=found["rating"],
+        trailer_url=trailer,
         duration_sec=duration_seconds(path),
     )
 
@@ -102,6 +104,7 @@ async def enrich_series_folder(
     if isinstance(client, TMDbClient) and client.configured:
         found = await client.search_tv(title, year=year)
         if found:
+            trailer = await client.tv_videos(found["tmdb_id"])
             fields.update(
                 {
                     "tmdb_id": found["tmdb_id"],
@@ -113,6 +116,7 @@ async def enrich_series_folder(
                     "backdrop_url": found["backdrop_url"],
                     "genres": found["genres"],
                     "rating": found["rating"],
+                    "trailer_url": trailer,
                 }
             )
     series, _ = repo_series.upsert_by_folder(db, **fields)

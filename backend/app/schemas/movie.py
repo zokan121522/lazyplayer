@@ -24,9 +24,11 @@ class MovieOut(BaseModel):
     backdrop_url: str | None
     genres: list[str]
     rating: float | None
+    trailer_url: str | None
     duration_sec: int | None
     progress_sec: int
     progress_percent: float
+    is_favorite: bool = False
     created_at: datetime
 
 
@@ -37,7 +39,9 @@ class ProgressUpdate(BaseModel):
     duration_sec: int | None = None
 
 
-def movie_payload(movie: Movie, progress_sec: int = 0) -> dict:
+def movie_payload(
+    movie: Movie, progress_sec: int = 0, is_favorite: bool = False
+) -> dict:
     """Serialize a Movie with caller-scoped progress (net-netflix-style)."""
     percent = 0.0
     if movie.duration_sec:
@@ -53,8 +57,10 @@ def movie_payload(movie: Movie, progress_sec: int = 0) -> dict:
         "backdrop_url": movie.backdrop_url,
         "genres": movie.genres or [],
         "rating": movie.rating,
+        "trailer_url": movie.trailer_url,
         "duration_sec": movie.duration_sec,
         "progress_sec": progress_sec,
         "progress_percent": percent,
+        "is_favorite": is_favorite,
         "created_at": movie.created_at,
     }

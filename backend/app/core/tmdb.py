@@ -70,6 +70,24 @@ class TMDbClient:
         raw = await self._get(f"/movie/{tmdb_id}", {"language": "es-ES"})
         return self._serialize(raw)
 
+    async def movie_videos(self, tmdb_id: int) -> str | None:
+        """Return the YouTube trailer URL for a movie, or None."""
+        return await self._trailer_url(f"/movie/{tmdb_id}/videos")
+
+    async def tv_videos(self, tmdb_id: int) -> str | None:
+        """Return the YouTube trailer URL for a TV show, or None."""
+        return await self._trailer_url(f"/tv/{tmdb_id}/videos")
+
+    async def _trailer_url(self, path: str) -> str | None:
+        """Fetch videos for a media id and return the first YouTube trailer."""
+        videos = await self._get(path, {"language": "es-ES"})
+        for video in videos:
+            if video.get("site") == "YouTube" and video.get("type") == "Trailer":
+                key = video.get("key")
+                if key:
+                    return f"https://www.youtube.com/watch?v={key}"
+        return None
+
     async def _get(self, path: str, params: dict | None = None) -> dict | list:
         """Perform a GET request; unwrap the ``results`` array when present."""
         url = f"{self._base_url}{path}"

@@ -32,6 +32,7 @@ class FakeTMDb:
 
     def __init__(self) -> None:
         self.queries: list[tuple[str, int | None]] = []
+        self.trailer = "https://www.youtube.com/watch?v=abc123"
 
     async def search_movie(self, query: str, year: int | None = None) -> dict | None:
         self.queries.append((query, year))
@@ -49,6 +50,12 @@ class FakeTMDb:
             }
         return None
 
+    async def movie_videos(self, tmdb_id: int) -> str | None:
+        return self.trailer
+
+    async def tv_videos(self, tmdb_id: int) -> str | None:
+        return None
+
 
 @pytest.mark.asyncio
 async def test_enrich_file_creates_movie(db_session: Session) -> None:
@@ -61,6 +68,7 @@ async def test_enrich_file_creates_movie(db_session: Session) -> None:
     assert movie.title == "The Matrix"
     assert movie.year == 1999
     assert movie.genres == ["Acción", "Ciencia ficción"]
+    assert movie.trailer_url == "https://www.youtube.com/watch?v=abc123"
     assert movie.file_path == str(path)
     assert fake.queries == [("The Matrix", 1999)]
 

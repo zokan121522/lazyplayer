@@ -24,6 +24,7 @@ class Movie(Base):
         JSON().with_variant(JSONB, "postgresql"), default=list
     )
     rating: Mapped[float | None] = mapped_column(Float)
+    trailer_url: Mapped[str | None] = mapped_column(String(500))
     file_path: Mapped[str] = mapped_column(String(1000), unique=True, nullable=False)
     file_name: Mapped[str] = mapped_column(String(1000), nullable=False)
     duration_sec: Mapped[int | None] = mapped_column(Integer)

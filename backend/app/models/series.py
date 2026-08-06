@@ -26,6 +26,7 @@ class Series(Base):
         JSON().with_variant(JSONB, "postgresql"), default=list
     )
     rating: Mapped[float | None] = mapped_column(Float)
+    trailer_url: Mapped[str | None] = mapped_column(String(500))
     folder_name: Mapped[str] = mapped_column(
         String(500), unique=True, index=True, nullable=False
     )

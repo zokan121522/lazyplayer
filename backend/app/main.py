@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
 from app.api.episodes import router as episodes_router
+from app.api.favorites import router as favorites_router
 from app.api.health import router as health_router
 from app.api.library import router as library_router
 from app.api.movies import router as movies_router
@@ -38,3 +39,4 @@ app.include_router(series_router, prefix="/api")
 app.include_router(episodes_router, prefix="/api")
 app.include_router(library_router, prefix="/api")
 app.include_router(settings_router, prefix="/api")
+app.include_router(favorites_router, prefix="/api")

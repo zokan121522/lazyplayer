@@ -3,6 +3,7 @@
 Import all models here so Alembic autogenerate sees them.
 """
 
+from app.models.favorite import UserFavorite
 from app.models.movie import Movie
 from app.models.series import Episode, Series
 from app.models.settings import LibrarySettings
@@ -15,5 +16,6 @@ __all__ = [
     "Movie",
     "Series",
     "User",
+    "UserFavorite",
     "UserProgress",
 ]
