@@ -6,6 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from app.models.movie import Movie
+
 
 class MovieOut(BaseModel):
     """Public movie representation returned by the API."""
@@ -33,3 +35,26 @@ class ProgressUpdate(BaseModel):
 
     progress_sec: int
     duration_sec: int | None = None
+
+
+def movie_payload(movie: Movie, progress_sec: int = 0) -> dict:
+    """Serialize a Movie with caller-scoped progress (net-netflix-style)."""
+    percent = 0.0
+    if movie.duration_sec:
+        percent = round(min(progress_sec / movie.duration_sec * 100, 100.0), 1)
+    return {
+        "id": movie.id,
+        "tmdb_id": movie.tmdb_id,
+        "title": movie.title,
+        "original_title": movie.original_title,
+        "year": movie.year,
+        "overview": movie.overview,
+        "poster_url": movie.poster_url,
+        "backdrop_url": movie.backdrop_url,
+        "genres": movie.genres or [],
+        "rating": movie.rating,
+        "duration_sec": movie.duration_sec,
+        "progress_sec": progress_sec,
+        "progress_percent": percent,
+        "created_at": movie.created_at,
+    }

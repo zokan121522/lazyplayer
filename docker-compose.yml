@@ -22,6 +22,7 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-lazyplayer}:${POSTGRES_PASSWORD:-lazyplayer}@db:5432/${POSTGRES_DB:-lazyplayer}
+      MEDIA_PATH: /media
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
@@ -39,8 +40,6 @@ services:
     build: ./frontend
     container_name: lazyplayer-frontend
     restart: unless-stopped
-    environment:
-      VITE_API_URL: http://localhost:${BACKEND_PORT:-8000}
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     depends_on:

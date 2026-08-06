@@ -3,9 +3,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import router as auth_router
+from app.api.episodes import router as episodes_router
 from app.api.health import router as health_router
 from app.api.library import router as library_router
 from app.api.movies import router as movies_router
+from app.api.series import router as series_router
+from app.api.settings import router as settings_router
 from app.core.config import get_settings
 
 
@@ -17,7 +21,7 @@ async def lifespan(app: FastAPI):
 
 settings = get_settings()
 
-app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,5 +32,9 @@ app.add_middleware(
 )
 
 app.include_router(health_router, prefix="/api")
+app.include_router(auth_router, prefix="/api")
 app.include_router(movies_router, prefix="/api")
+app.include_router(series_router, prefix="/api")
+app.include_router(episodes_router, prefix="/api")
 app.include_router(library_router, prefix="/api")
+app.include_router(settings_router, prefix="/api")

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import { api } from '../api/client';
 import Player from '../components/Player';
 import type { Movie } from '../types/movie';
@@ -19,5 +19,18 @@ export default function Watch() {
   if (!movie) {
     return <p className="player__loading">Loading player…</p>;
   }
-  return <Player movie={movie} />;
+
+  const finished =
+    movie.duration_sec !== null && movie.progress_percent >= 95;
+
+  return (
+    <Player
+      title={movie.title}
+      src={api.streamUrl(movie.id)}
+      resumeSec={!finished ? movie.progress_sec : 0}
+      save={(currentTime, duration) =>
+        void api.saveProgress(movie.id, currentTime, duration)
+      }
+    />
+  );
 }

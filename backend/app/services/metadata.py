@@ -1,37 +1,19 @@
-"""Metadata enrichment: match video files to TMDB and persist movies."""
+"""Metadata enrichment: match video files to TMDB and persist catalog rows."""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from app.core.tmdb import TMDbClient, get_tmdb_client
 from app.models.movie import Movie
+from app.models.series import Series
 from app.repositories import movies as repo
+from app.repositories import series as repo_series
+from app.services.scanner import duration_seconds, parse_filename
 
-_TITLE_YEAR_RE = re.compile(
-    r"^(?P<title>.+?)[.\s(]*(?P<year>(?:19|20)\d{2})?[.\s)]*$"
-)
-
-
-def parse_filename(stem: str) -> tuple[str, int | None]:
-    """Extract (title, year) from a video file stem.
-
-    Handles common release-name patterns::
-
-        'The.Matrix.1999'      -> ('The Matrix', 1999)
-        'Dune.Part.Two.2024'   -> ('Dune Part Two', 2024)
-        'Interstellar'         -> ('Interstellar', None)
-    """
-    cleaned = re.sub(r"[._]", " ", stem).strip()
-    match = _TITLE_YEAR_RE.match(cleaned)
-    if not match:
-        return cleaned, None
-    title = re.sub(r"\s+", " ", match.group("title")).strip(" -")
-    year = match.group("year")
-    return title, int(year) if year else None
+_TITLE_YEAR_RE = None  # kept for backwards-compat imports; parser lives in scanner
 
 
 async def enrich_file(
@@ -45,10 +27,25 @@ async def enrich_file(
     """
     title, year = parse_filename(path.stem)
     client = tmdb or get_tmdb_client()
+    if isinstance(client, TMDbClient) and not client.configured:
+        # TMDB not configured — store the parsed title only, no network calls.
+        return repo.upsert_by_file_path(
+            db,
+            file_path=str(path),
+            file_name=path.name,
+            title=title,
+            year=year,
+            duration_sec=duration_seconds(path),
+        )
     found = await client.search_movie(title, year=year)
     if not found:
         return repo.upsert_by_file_path(
-            db, file_path=str(path), file_name=path.name, title=title, year=year
+            db,
+            file_path=str(path),
+            file_name=path.name,
+            title=title,
+            year=year,
+            duration_sec=duration_seconds(path),
         )
     return repo.upsert_by_file_path(
         db,
@@ -63,11 +60,12 @@ async def enrich_file(
         backdrop_url=found["backdrop_url"],
         genres=found["genres"],
         rating=found["rating"],
+        duration_sec=duration_seconds(path),
     )
 
 
 async def scan_and_enrich(db: Session, paths: list[Path]) -> tuple[int, int]:
-    """Enrich a batch of files; returns (created, updated)."""
+    """Enrich a batch of movie files; returns (created, updated)."""
     created = updated = 0
     for path in paths:
         _, is_new = await enrich_file(db, path)
@@ -76,3 +74,60 @@ async def scan_and_enrich(db: Session, paths: list[Path]) -> tuple[int, int]:
         else:
             updated += 1
     return created, updated
+
+
+async def enrich_series_folder(
+    db: Session,
+    folder: str,
+    title: str,
+    year: int | None,
+    tmdb: TMDbClient | None = None,
+) -> Series:
+    """Upsert a series by folder name, enriched with TMDB when configured."""
+    client = tmdb or get_tmdb_client()
+    fields: dict = {"folder_name": folder, "title": title, "year": year}
+    if isinstance(client, TMDbClient) and client.configured:
+        found = await client.search_tv(title, year=year)
+        if found:
+            fields.update(
+                {
+                    "tmdb_id": found["tmdb_id"],
+                    "title": found["title"] or title,
+                    "original_title": found["original_title"],
+                    "year": found["year"] or year,
+                    "overview": found["overview"],
+                    "poster_url": found["poster_url"],
+                    "backdrop_url": found["backdrop_url"],
+                    "genres": found["genres"],
+                    "rating": found["rating"],
+                }
+            )
+    series, _ = repo_series.upsert_by_folder(db, folder, **fields)
+    return series
+
+
+async def scan_and_enrich_series(
+    db: Session, entries: list[dict], tmdb: TMDbClient | None = None
+) -> tuple[int, int, int]:
+    """Enrich series descriptors; returns (series, episodes_created, episodes_updated)."""
+    episodes_created = episodes_updated = 0
+    for entry in entries:
+        series = await enrich_series_folder(
+            db, entry["folder"], entry["title"], entry["year"], tmdb
+        )
+        for ep in entry["episodes"]:
+            _, is_new = repo_series.upsert_episode(
+                db,
+                str(ep["path"]),
+                series_id=series.id,
+                season_number=ep["season"],
+                episode_number=ep["episode"],
+                title=ep["title"],
+                file_name=ep["path"].name,
+                duration_sec=duration_seconds(ep["path"]),
+            )
+            if is_new:
+                episodes_created += 1
+            else:
+                episodes_updated += 1
+    return len(entries), episodes_created, episodes_updated

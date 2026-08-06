@@ -1,57 +1,55 @@
 import { useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { api } from '../api/client';
-import type { Movie } from '../types/movie';
+import { useNavigate } from 'react-router';
 
 interface Props {
-  movie: Movie;
+  title: string;
+  src: string;
+  resumeSec?: number;
+  save: (currentTime: number, duration: number) => void;
 }
 
 const SAVE_INTERVAL_MS = 5000;
 
-export default function Player({ movie }: Props) {
+export default function Player({ title, src, resumeSec = 0, save }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const navigate = useNavigate();
+  const saveRef = useRef(save);
+  saveRef.current = save;
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
-    const save = () => {
+    const doSave = () => {
       if (video.duration === 0) return;
-      void api.saveProgress(
-        movie.id,
-        Math.floor(video.currentTime),
-        Math.floor(video.duration),
-      );
+      saveRef.current(Math.floor(video.currentTime), Math.floor(video.duration));
     };
 
-    // Resume from saved position (skip when effectively finished)
-    const finished = movie.duration_sec !== null && movie.progress_percent >= 95;
-    if (movie.progress_sec > 0 && !finished) {
-      video.currentTime = movie.progress_sec;
+    if (resumeSec > 0) {
+      video.currentTime = resumeSec;
     }
 
-    const interval = window.setInterval(save, SAVE_INTERVAL_MS);
-    const onUnload = () => save();
+    const interval = window.setInterval(doSave, SAVE_INTERVAL_MS);
+    const onUnload = () => doSave();
     window.addEventListener('beforeunload', onUnload);
 
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('beforeunload', onUnload);
-      save();
+      doSave();
     };
-  }, [movie.id, movie.progress_sec, movie.duration_sec, movie.progress_percent]);
+  }, [resumeSec]);
 
   return (
     <div className="player">
       <button className="player__back" onClick={() => navigate(-1)}>
         ← Back
       </button>
+      <h1 className="player__title">{title}</h1>
       <video
         ref={videoRef}
         className="player__video"
-        src={api.streamUrl(movie.id)}
+        src={src}
         controls
         autoPlay
         playsInline

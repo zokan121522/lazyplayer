@@ -1,4 +1,4 @@
-"""Movie catalog, streaming and progress endpoints."""
+"""Movie catalog, streaming and per-user progress endpoints."""
 
 from __future__ import annotations
 
@@ -6,37 +6,41 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
-from app.api.deps import DbSession
+from app.api.deps import CurrentUser, DbSession, StreamUser
 from app.core.streaming import stream_video
 from app.repositories import movies as repo
-from app.schemas.movie import MovieOut, ProgressUpdate
+from app.schemas.movie import MovieOut, ProgressUpdate, movie_payload
 
 router = APIRouter(prefix="/movies", tags=["movies"])
 
 
 @router.get("/continue-watching", response_model=list[MovieOut])
-def continue_watching(db: DbSession) -> list:
-    """Movies in progress, for the 'Continue watching' row."""
-    return repo.list_in_progress(db)
+def continue_watching(db: DbSession, user: CurrentUser) -> list[dict]:
+    """Movies in progress for the current user, for the 'Continue watching' row."""
+    movies = repo.list_in_progress(db, user.id)
+    progress = repo.get_progress_map(db, user.id, [m.id for m in movies])
+    return [movie_payload(m, progress.get(m.id, 0)) for m in movies]
 
 
 @router.get("", response_model=list[MovieOut])
-def list_movies(db: DbSession) -> list:
-    """Full catalog, newest first."""
-    return repo.list_movies(db)
+def list_movies(db: DbSession, user: CurrentUser) -> list[dict]:
+    """Full catalog, newest first, with the caller's watch progress."""
+    movies = repo.list_movies(db)
+    progress = repo.get_progress_map(db, user.id, [m.id for m in movies])
+    return [movie_payload(m, progress.get(m.id, 0)) for m in movies]
 
 
 @router.get("/{movie_id}", response_model=MovieOut)
-def get_movie(movie_id: int, db: DbSession):
-    """Single movie by id."""
+def get_movie(movie_id: int, db: DbSession, user: CurrentUser) -> dict:
+    """Single movie by id, with the caller's watch progress."""
     movie = repo.get_by_id(db, movie_id)
     if movie is None:
         raise HTTPException(status_code=404, detail="Movie not found")
-    return movie
+    return movie_payload(movie, repo.get_progress(db, user.id, movie_id))
 
 
 @router.get("/{movie_id}/stream")
-def stream_movie(movie_id: int, db: DbSession):
+def stream_movie(movie_id: int, db: DbSession, user: StreamUser):
     """Stream the movie file, honoring HTTP Range requests."""
     movie = repo.get_by_id(db, movie_id)
     if movie is None:
@@ -48,12 +52,12 @@ def stream_movie(movie_id: int, db: DbSession):
 
 
 @router.post("/{movie_id}/progress", response_model=MovieOut)
-def save_progress(movie_id: int, body: ProgressUpdate, db: DbSession):
-    """Persist watch progress (and optionally the media duration)."""
+def save_progress(
+    movie_id: int, body: ProgressUpdate, db: DbSession, user: CurrentUser
+) -> dict:
+    """Persist the caller's watch progress (and optionally media duration)."""
     movie = repo.get_by_id(db, movie_id)
     if movie is None:
         raise HTTPException(status_code=404, detail="Movie not found")
-    fields: dict = {"progress_sec": body.progress_sec}
-    if body.duration_sec is not None:
-        fields["duration_sec"] = body.duration_sec
-    return repo.update(db, movie, **fields)
+    repo.upsert_progress(db, user.id, movie_id, body.progress_sec, body.duration_sec)
+    return movie_payload(movie, body.progress_sec)

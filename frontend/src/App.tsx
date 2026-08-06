@@ -1,23 +1,44 @@
-import { Route, Routes, Link } from 'react-router-dom';
+import { Route, Routes } from 'react-router';
+import Navbar from './components/Navbar';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import Home from './pages/Home';
-import MovieDetail from './pages/MovieDetail';
+import Login from './pages/Login';
+import SettingsPage from './pages/Settings';
 import Watch from './pages/Watch';
+import WatchEpisode from './pages/WatchEpisode';
 
-export default function App() {
+function AppRoutes() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <div className="app-loading">Cargando...</div>;
+  }
+
+  if (!user) {
+    return <Login />;
+  }
+
   return (
     <div className="app">
-      <header className="navbar">
-        <Link to="/" className="navbar__brand">
-          LazyPlayer
-        </Link>
-      </header>
+      <Navbar />
       <main className="content">
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/movies/:id" element={<MovieDetail />} />
+          <Route path="/movies/:id" element={<Home />} />
+          <Route path="/series/:id" element={<Home />} />
           <Route path="/watch/:id" element={<Watch />} />
+          <Route path="/watch/episode/:id" element={<WatchEpisode />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Routes>
       </main>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppRoutes />
+    </AuthProvider>
   );
 }

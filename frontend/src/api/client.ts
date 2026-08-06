@@ -1,12 +1,44 @@
-import type { Movie, ScanResult } from '../types/movie';
+import type {
+  AuthResponse,
+  Episode,
+  Movie,
+  ScanResult,
+  Series,
+  SeriesDetail,
+  Settings,
+} from '../types/movie';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '';
+const TOKEN_KEY = 'lazyplayer_token';
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(`${BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
+  const token = getToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const resp = await fetch(`${BASE_URL}${path}`, { ...init, headers });
+
+  if (resp.status === 401 && !path.startsWith('/api/auth/')) {
+    setToken(null);
+    window.dispatchEvent(new Event('lazyplayer:unauthorized'));
+  }
   if (!resp.ok) {
     throw new Error(`${resp.status} ${resp.statusText}`);
   }
@@ -14,11 +46,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Auth
+  register: (username: string, password: string) =>
+    request<AuthResponse>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  login: (username: string, password: string) =>
+    request<AuthResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  me: () => request<AuthResponse['user']>('/api/auth/me'),
+
+  // Settings
+  getSettings: () => request<Settings>('/api/settings'),
+  updateSettings: (body: Partial<Settings> & { tmdb_api_key?: string | null }) =>
+    request<Settings>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
+  // Movies
   listMovies: () => request<Movie[]>('/api/movies'),
   continueWatching: () => request<Movie[]>('/api/movies/continue-watching'),
   getMovie: (id: number) => request<Movie>(`/api/movies/${id}`),
-  scanLibrary: () =>
-    request<ScanResult>('/api/library/scan', { method: 'POST' }),
   saveProgress: (id: number, progressSec: number, durationSec?: number) =>
     request<Movie>(`/api/movies/${id}/progress`, {
       method: 'POST',
@@ -27,5 +79,39 @@ export const api = {
         duration_sec: durationSec ?? null,
       }),
     }),
-  streamUrl: (id: number) => `${BASE_URL}/api/movies/${id}/stream`,
+
+  // Series
+  listSeries: () => request<Series[]>('/api/series'),
+  getSeries: (id: number) => request<SeriesDetail>(`/api/series/${id}`),
+  getEpisode: (id: number) => request<Episode>(`/api/episodes/${id}`),
+  saveEpisodeProgress: (
+    id: number,
+    progressSec: number,
+    durationSec?: number,
+  ) =>
+    request<Episode>(`/api/episodes/${id}/progress`, {
+      method: 'POST',
+      body: JSON.stringify({
+        progress_sec: progressSec,
+        duration_sec: durationSec ?? null,
+      }),
+    }),
+
+  // Library
+  scanLibrary: () =>
+    request<ScanResult>('/api/library/scan', { method: 'POST' }),
+  enrichLibrary: () =>
+    request<ScanResult>('/api/library/enrich', { method: 'POST' }),
+
+  // Streaming
+  streamUrl: (id: number) => {
+    const token = getToken();
+    const base = `${BASE_URL}/api/movies/${id}/stream`;
+    return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  },
+  episodeStreamUrl: (id: number) => {
+    const token = getToken();
+    const base = `${BASE_URL}/api/episodes/${id}/stream`;
+    return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  },
 };

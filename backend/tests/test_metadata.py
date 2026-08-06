@@ -8,10 +8,15 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.services.metadata import enrich_file, parse_filename
+from app.services.scanner import duration_seconds
 
 
 def test_parse_filename_dotted_title_with_year() -> None:
     assert parse_filename("The.Matrix.1999") == ("The Matrix", 1999)
+
+
+def test_duration_seconds_missing_file_returns_none() -> None:
+    assert duration_seconds("/media/does-not-exist.mp4") is None
 
 
 def test_parse_filename_space_title_with_year() -> None:

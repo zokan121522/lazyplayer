@@ -42,12 +42,27 @@ class TMDbClient:
         self._api_key = api_key
         self._base_url = base_url
 
+    @property
+    def configured(self) -> bool:
+        """True when an API key is set, i.e. TMDB enrichment is usable."""
+        return bool(self._api_key)
+
     async def search_movie(self, query: str, year: int | None = None) -> dict | None:
         """Search movies by title; return the best (first) result or None."""
         params: dict = {"query": query, "include_adult": False, "language": "es-ES"}
         if year:
             params["year"] = year
         results = await self._get("/search/movie", params)
+        if not results:
+            return None
+        return self._serialize(results[0])
+
+    async def search_tv(self, query: str, year: int | None = None) -> dict | None:
+        """Search TV shows by title; return the best (first) result or None."""
+        params: dict = {"query": query, "include_adult": False, "language": "es-ES"}
+        if year:
+            params["first_air_date_year"] = year
+        results = await self._get("/search/tv", params)
         if not results:
             return None
         return self._serialize(results[0])

@@ -1,0 +1,77 @@
+import { useEffect } from 'react';
+import { Link } from 'react-router';
+import type { Movie } from '../types/movie';
+import {
+  formatDuration,
+  formatTimestamp,
+  placeholderHue,
+} from '../utils/format';
+
+interface Props {
+  movie: Movie;
+  onClose: () => void;
+}
+
+export default function MovieModal({ movie, onClose }: Props) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const hue = placeholderHue(movie.id);
+  const art = movie.backdrop_url ?? movie.poster_url;
+  const hero = art
+    ? { backgroundImage: `url(${art})` }
+    : {
+        backgroundImage: `linear-gradient(150deg, hsl(${hue} 42% 20%) 0%, hsl(${hue} 55% 10%) 80%)`,
+      };
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="modal__panel" onClick={(event) => event.stopPropagation()}>
+        <button className="modal__close" onClick={onClose} aria-label="Close">
+          ✕
+        </button>
+        <div className="modal__hero" style={hero}>
+          {movie.progress_percent > 0 && (
+            <div className="modal__progress">
+              <div
+                className="modal__progress-bar"
+                style={{ width: `${movie.progress_percent}%` }}
+              />
+            </div>
+          )}
+        </div>
+        <div className="modal__body">
+          <h2 className="modal__title">{movie.title}</h2>
+          <p className="modal__meta">
+            {movie.year != null && <span>{movie.year}</span>}
+            {movie.rating != null && <span>★ {movie.rating.toFixed(1)}</span>}
+            {formatDuration(movie.duration_sec) && (
+              <span>{formatDuration(movie.duration_sec)}</span>
+            )}
+            {movie.genres.length > 0 && (
+              <span>{movie.genres.join(' · ')}</span>
+            )}
+          </p>
+          <p className="modal__overview">
+            {movie.overview || 'No overview available for this title yet.'}
+          </p>
+          <div className="modal__actions">
+            <Link to={`/watch/${movie.id}`} className="btn btn--play">
+              <span className="btn__icon">▶</span> Play
+            </Link>
+            {movie.progress_percent > 0 && (
+              <Link to={`/watch/${movie.id}`} className="btn btn--ghost">
+                Resume at {formatTimestamp(movie.progress_sec)}
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

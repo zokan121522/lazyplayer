@@ -1,19 +1,26 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import type { Movie } from '../types/movie';
+import { formatDuration, placeholderHue } from '../utils/format';
 
 interface Props {
   movie: Movie;
 }
 
 export default function MovieCard({ movie }: Props) {
+  const hue = placeholderHue(movie.id);
+  const art = movie.backdrop_url ?? movie.poster_url;
+  const placeholder =
+    art == null
+      ? {
+          backgroundImage: `linear-gradient(150deg, hsl(${hue} 42% 20%) 0%, hsl(${hue} 55% 10%) 80%)`,
+        }
+      : undefined;
+
   return (
     <Link to={`/movies/${movie.id}`} className="movie-card">
-      <div className="movie-card__poster">
-        {movie.poster_url ? (
-          <img src={movie.poster_url} alt={movie.title} loading="lazy" />
-        ) : (
-          <div className="movie-card__placeholder">{movie.title}</div>
-        )}
+      <div className="movie-card__media" style={placeholder}>
+        {art && <img src={art} alt={movie.title} loading="lazy" />}
+        <div className="movie-card__shade" />
         {movie.progress_percent > 0 && (
           <div className="movie-card__progress">
             <div
@@ -22,8 +29,23 @@ export default function MovieCard({ movie }: Props) {
             />
           </div>
         )}
+        <div className="movie-card__meta">
+          <h3 className="movie-card__name">{movie.title}</h3>
+          <p className="movie-card__sub">
+            {[movie.year, formatDuration(movie.duration_sec)]
+              .filter(Boolean)
+              .join(' · ') || movie.title}
+          </p>
+          <div className="movie-card__actions">
+            <span className="movie-card__action movie-card__action--play" aria-hidden="true">
+              ▶
+            </span>
+            <span className="movie-card__action movie-card__action--info" aria-hidden="true">
+              ⓘ
+            </span>
+          </div>
+        </div>
       </div>
-      <div className="movie-card__title">{movie.title}</div>
     </Link>
   );
 }

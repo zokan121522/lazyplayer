@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://lazyplayer:lazyplayer@localhost:5432/lazyplayer"
     )
+    secret_key: str = "change-me-in-prod"
     tmdb_api_key: str = ""
     tmdb_base_url: str = "https://api.themoviedb.org/3"
     media_path: str = "/media"

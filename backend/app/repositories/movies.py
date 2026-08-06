@@ -1,4 +1,4 @@
-"""Movie data access layer (SQLAlchemy)."""
+"""Movie data access layer (SQLAlchemy), plus per-user progress lookups."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.movie import Movie
+from app.models.user_progress import UserProgress
 
 
 def get_by_id(db: Session, movie_id: int) -> Movie | None:
@@ -25,14 +26,67 @@ def list_movies(db: Session) -> list[Movie]:
     return list(db.scalars(stmt))
 
 
-def list_in_progress(db: Session) -> list[Movie]:
-    """Return movies with partial progress (for 'Continue watching')."""
+def list_in_progress(db: Session, user_id: int) -> list[Movie]:
+    """Return movies with partial progress for a user ('Continue watching')."""
     stmt = (
         select(Movie)
-        .where(Movie.progress_sec > 0, Movie.progress_sec < Movie.duration_sec)
-        .order_by(Movie.updated_at.desc())
+        .join(UserProgress, UserProgress.movie_id == Movie.id)
+        .where(
+            UserProgress.user_id == user_id,
+            UserProgress.progress_sec > 0,
+            UserProgress.progress_sec < Movie.duration_sec,
+        )
+        .order_by(UserProgress.updated_at.desc())
     )
     return list(db.scalars(stmt))
+
+
+def get_progress(db: Session, user_id: int, movie_id: int) -> int:
+    """Return the saved progress seconds for a user/movie (0 when none)."""
+    stmt = select(UserProgress).where(
+        UserProgress.user_id == user_id, UserProgress.movie_id == movie_id
+    )
+    row = db.scalar(stmt)
+    return row.progress_sec if row else 0
+
+
+def get_progress_map(db: Session, user_id: int, movie_ids: list[int]) -> dict[int, int]:
+    """Bulk-fetch progress seconds for many movies of one user."""
+    if not movie_ids:
+        return {}
+    stmt = select(UserProgress).where(
+        UserProgress.user_id == user_id, UserProgress.movie_id.in_(movie_ids)
+    )
+    return {row.movie_id: row.progress_sec for row in db.scalars(stmt) if row.movie_id}
+
+
+def upsert_progress(
+    db: Session,
+    user_id: int,
+    movie_id: int,
+    progress_sec: int,
+    duration_sec: int | None,
+) -> UserProgress:
+    """Create or update the progress row for a user/movie pair."""
+    stmt = select(UserProgress).where(
+        UserProgress.user_id == user_id, UserProgress.movie_id == movie_id
+    )
+    row = db.scalar(stmt)
+    if row is None:
+        row = UserProgress(
+            user_id=user_id,
+            movie_id=movie_id,
+            progress_sec=progress_sec,
+            duration_sec=duration_sec,
+        )
+        db.add(row)
+    else:
+        row.progress_sec = progress_sec
+        if duration_sec is not None:
+            row.duration_sec = duration_sec
+    db.commit()
+    db.refresh(row)
+    return row
 
 
 def create(db: Session, **fields: object) -> Movie:

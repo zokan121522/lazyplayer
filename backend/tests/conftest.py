@@ -44,3 +44,15 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def auth_headers(client: TestClient) -> dict[str, str]:
+    """Register a fresh user and return the Bearer auth headers."""
+    resp = client.post(
+        "/api/auth/register",
+        json={"username": "tester", "password": "supersecret123"},
+    )
+    assert resp.status_code == 201, resp.text
+    token = resp.json()["token"]
+    return {"Authorization": f"Bearer {token}"}

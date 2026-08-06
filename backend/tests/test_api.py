@@ -22,10 +22,17 @@ def _seed_movie(db_session: Session) -> int:
     return movie.id
 
 
-def test_list_movies(client: TestClient, db_session: Session) -> None:
+def test_list_movies(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session
+) -> None:
     movie_id = _seed_movie(db_session)
+    client.post(
+        f"/api/movies/{movie_id}/progress",
+        headers=auth_headers,
+        json={"progress_sec": 3600, "duration_sec": 7200},
+    )
 
-    resp = client.get("/api/movies")
+    resp = client.get("/api/movies", headers=auth_headers)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -35,15 +42,24 @@ def test_list_movies(client: TestClient, db_session: Session) -> None:
     assert data[0]["progress_percent"] == 50.0
 
 
-def test_get_movie_returns_404_for_unknown(client: TestClient) -> None:
-    resp = client.get("/api/movies/9999")
+def test_get_movie_returns_404_for_unknown(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    resp = client.get("/api/movies/9999", headers=auth_headers)
     assert resp.status_code == 404
 
 
-def test_continue_watching_row(client: TestClient, db_session: Session) -> None:
-    _seed_movie(db_session)
+def test_continue_watching_row(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session
+) -> None:
+    movie_id = _seed_movie(db_session)
+    client.post(
+        f"/api/movies/{movie_id}/progress",
+        headers=auth_headers,
+        json={"progress_sec": 3600, "duration_sec": 7200},
+    )
 
-    resp = client.get("/api/movies/continue-watching")
+    resp = client.get("/api/movies/continue-watching", headers=auth_headers)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -51,11 +67,14 @@ def test_continue_watching_row(client: TestClient, db_session: Session) -> None:
     assert data[0]["title"] == "Interstellar"
 
 
-def test_save_progress(client: TestClient, db_session: Session) -> None:
+def test_save_progress(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session
+) -> None:
     movie_id = _seed_movie(db_session)
 
     resp = client.post(
         f"/api/movies/{movie_id}/progress",
+        headers=auth_headers,
         json={"progress_sec": 7200, "duration_sec": 7200},
     )
 
@@ -64,6 +83,60 @@ def test_save_progress(client: TestClient, db_session: Session) -> None:
 
 
 def test_stream_movie_serves_file(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session, tmp_path
+) -> None:
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"fake-video-bytes")
+    movie, _ = repo.upsert_by_file_path(
+        db_session,
+        file_path=str(media),
+        file_name=media.name,
+        title="Clip",
+    )
+
+    resp = client.get(f"/api/movies/{movie.id}/stream", headers=auth_headers)
+
+    assert resp.status_code == 200
+    assert resp.content == b"fake-video-bytes"
+
+
+def test_stream_movie_404_when_file_missing(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session
+) -> None:
+    movie, _ = repo.upsert_by_file_path(
+        db_session,
+        file_path="/media/Gone.2020.mp4",
+        file_name="Gone.2020.mp4",
+        title="Gone",
+    )
+
+    resp = client.get(f"/api/movies/{movie.id}/stream", headers=auth_headers)
+
+    assert resp.status_code == 404
+
+
+def test_stream_movie_serves_file_via_query_token(
+    client: TestClient, auth_headers: dict[str, str], db_session: Session, tmp_path
+) -> None:
+    """The <video> element can't send headers — the token must work in the query."""
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"fake-video-bytes")
+    movie, _ = repo.upsert_by_file_path(
+        db_session,
+        file_path=str(media),
+        file_name=media.name,
+        title="Clip",
+    )
+
+    token = auth_headers["Authorization"].removeprefix("Bearer ")
+
+    resp = client.get(f"/api/movies/{movie.id}/stream?token={token}")
+
+    assert resp.status_code == 200
+    assert resp.content == b"fake-video-bytes"
+
+
+def test_stream_movie_rejects_missing_token(
     client: TestClient, db_session: Session, tmp_path
 ) -> None:
     media = tmp_path / "clip.mp4"
@@ -77,20 +150,4 @@ def test_stream_movie_serves_file(
 
     resp = client.get(f"/api/movies/{movie.id}/stream")
 
-    assert resp.status_code == 200
-    assert resp.content == b"fake-video-bytes"
-
-
-def test_stream_movie_404_when_file_missing(
-    client: TestClient, db_session: Session
-) -> None:
-    movie, _ = repo.upsert_by_file_path(
-        db_session,
-        file_path="/media/Gone.2020.mp4",
-        file_name="Gone.2020.mp4",
-        title="Gone",
-    )
-
-    resp = client.get(f"/api/movies/{movie.id}/stream")
-
-    assert resp.status_code == 404
+    assert resp.status_code == 401
