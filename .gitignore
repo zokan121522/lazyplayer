@@ -1,0 +1,38 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- Node ---
+node_modules/
+dist/
+.vite/
+
+# --- Env / Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Docker ---
+postgres_data/
+pgdata/
+
+# --- macOS ---
+.DS_Store
+
+# --- Media (never commit library files) ---
+/media/
+/media_staging/
+*.mp4
+*.mkv
+*.avi
+*.mov
+
+# --- IDEs ---
+.idea/
+.vscode/
