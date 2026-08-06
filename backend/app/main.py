@@ -1,18 +1,8 @@
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
 from app.core.config import get_settings
-from app.core.database import Base, engine
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # TODO: replace with Alembic migrations once DB models are defined
-    Base.metadata.create_all(bind=engine)
-    yield
 
 
 settings = get_settings()
