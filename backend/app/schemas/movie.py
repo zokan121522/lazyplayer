@@ -7,6 +7,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.models.movie import Movie
+from app.services import artwork
 
 
 class MovieOut(BaseModel):
@@ -25,6 +26,7 @@ class MovieOut(BaseModel):
     genres: list[str]
     rating: float | None
     trailer_url: str | None
+    trailer_status: str = "none"
     duration_sec: int | None
     progress_sec: int
     progress_percent: float
@@ -53,11 +55,16 @@ def movie_payload(
         "original_title": movie.original_title,
         "year": movie.year,
         "overview": movie.overview,
-        "poster_url": movie.poster_url,
-        "backdrop_url": movie.backdrop_url,
+        "poster_url": artwork.resolved_url(
+            movie.poster_url, "poster", movie.tmdb_id
+        ),
+        "backdrop_url": artwork.resolved_url(
+            movie.backdrop_url, "backdrop", movie.tmdb_id
+        ),
         "genres": movie.genres or [],
         "rating": movie.rating,
         "trailer_url": movie.trailer_url,
+        "trailer_status": movie.trailer_status,
         "duration_sec": movie.duration_sec,
         "progress_sec": progress_sec,
         "progress_percent": percent,

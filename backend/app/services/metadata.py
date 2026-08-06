@@ -13,9 +13,24 @@ from app.models.series import Series
 from app.repositories import movies as repo
 from app.repositories import series as repo_series
 from app.repositories import settings as repo_settings
+from app.services import artwork, downloader
 from app.services.scanner import duration_seconds, parse_filename
 
 _TITLE_YEAR_RE = None  # kept for backwards-compat imports; parser lives in scanner
+
+
+async def _cache_artwork(found: dict) -> None:
+    """Download poster/backdrop to the local cache (best-effort, idempotent)."""
+    tmdb_id = found["tmdb_id"]
+    await artwork.download("poster", tmdb_id, found.get("poster_url"))
+    await artwork.download("backdrop", tmdb_id, found.get("backdrop_url"))
+
+
+def _enqueue_trailer(
+    kind: str, tmdb_id: int, trailer_url: str | None, title: str
+) -> None:
+    """Queue a trailer download for a freshly enriched item."""
+    downloader.enqueue_trailer(kind, tmdb_id, trailer_url, title)
 
 
 def _tmdb_client(db: Session) -> TMDbClient:
@@ -61,7 +76,7 @@ async def enrich_file(
             duration_sec=duration_seconds(path),
         )
     trailer = await client.movie_videos(found["tmdb_id"])
-    return repo.upsert_by_file_path(
+    movie = repo.upsert_by_file_path(
         db,
         file_path=str(path),
         file_name=path.name,
@@ -77,6 +92,9 @@ async def enrich_file(
         trailer_url=trailer,
         duration_sec=duration_seconds(path),
     )
+    await _cache_artwork(found)
+    _enqueue_trailer("movie", found["tmdb_id"], trailer, found["title"] or title)
+    return movie
 
 
 async def scan_and_enrich(db: Session, paths: list[Path]) -> tuple[int, int]:
@@ -101,10 +119,12 @@ async def enrich_series_folder(
     """Upsert a series by folder name, enriched with TMDB when configured."""
     client = tmdb or _tmdb_client(db)
     fields: dict = {"folder_name": folder, "title": title, "year": year}
+    found = None
+    trailer_url = None
     if isinstance(client, TMDbClient) and client.configured:
         found = await client.search_tv(title, year=year)
         if found:
-            trailer = await client.tv_videos(found["tmdb_id"])
+            trailer_url = await client.tv_videos(found["tmdb_id"])
             fields.update(
                 {
                     "tmdb_id": found["tmdb_id"],
@@ -116,10 +136,15 @@ async def enrich_series_folder(
                     "backdrop_url": found["backdrop_url"],
                     "genres": found["genres"],
                     "rating": found["rating"],
-                    "trailer_url": trailer,
+                    "trailer_url": trailer_url,
                 }
             )
     series, _ = repo_series.upsert_by_folder(db, **fields)
+    if found is not None:
+        await _cache_artwork(found)
+        _enqueue_trailer(
+            "series", found["tmdb_id"], trailer_url, found["title"] or title
+        )
     return series
 
 

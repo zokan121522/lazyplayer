@@ -45,6 +45,7 @@ class SeriesOut(BaseModel):
     genres: list[str]
     rating: float | None
     trailer_url: str | None
+    trailer_status: str = "none"
     episode_count: int = 0
     is_favorite: bool = False
 

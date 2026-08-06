@@ -12,8 +12,31 @@ from app.schemas.series import (
     SeriesOut,
     episode_payload,
 )
+from app.services import artwork
 
 router = APIRouter(prefix="/series", tags=["series"])
+
+
+def _series_base(series) -> dict:
+    """Shared series fields with offline-aware artwork URLs."""
+    return {
+        "id": series.id,
+        "tmdb_id": series.tmdb_id,
+        "title": series.title,
+        "original_title": series.original_title,
+        "year": series.year,
+        "overview": series.overview,
+        "poster_url": artwork.resolved_url(
+            series.poster_url, "poster", series.tmdb_id
+        ),
+        "backdrop_url": artwork.resolved_url(
+            series.backdrop_url, "backdrop", series.tmdb_id
+        ),
+        "genres": series.genres or [],
+        "rating": series.rating,
+        "trailer_url": series.trailer_url,
+        "trailer_status": series.trailer_status,
+    }
 
 
 @router.get("", response_model=list[SeriesOut])
@@ -23,17 +46,7 @@ def list_series(user: CurrentUser, db: DbSession) -> list[dict]:
     favs = fav_repo.favorite_series_ids(db, user.id)
     return [
         {
-            "id": s.id,
-            "tmdb_id": s.tmdb_id,
-            "title": s.title,
-            "original_title": s.original_title,
-            "year": s.year,
-            "overview": s.overview,
-            "poster_url": s.poster_url,
-            "backdrop_url": s.backdrop_url,
-            "genres": s.genres or [],
-            "rating": s.rating,
-            "trailer_url": s.trailer_url,
+            **_series_base(s),
             "episode_count": repo.episode_count(db, s.id),
             "is_favorite": s.id in favs,
         }
@@ -59,17 +72,7 @@ def get_series(series_id: int, user: CurrentUser, db: DbSession) -> dict:
         season["episodes"].append(episode_payload(ep, progress.get(ep.id, 0)))
 
     return {
-        "id": series.id,
-        "tmdb_id": series.tmdb_id,
-        "title": series.title,
-        "original_title": series.original_title,
-        "year": series.year,
-        "overview": series.overview,
-        "poster_url": series.poster_url,
-        "backdrop_url": series.backdrop_url,
-        "genres": series.genres or [],
-        "rating": series.rating,
-        "trailer_url": series.trailer_url,
+        **_series_base(series),
         "episode_count": len(episodes),
         "is_favorite": fav_repo.is_series_favorite(db, user.id, series_id),
         "seasons": seasons,

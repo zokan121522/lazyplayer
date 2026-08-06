@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.artwork import router as artwork_router
 from app.api.auth import router as auth_router
 from app.api.episodes import router as episodes_router
 from app.api.favorites import router as favorites_router
@@ -11,13 +12,20 @@ from app.api.library import router as library_router
 from app.api.movies import router as movies_router
 from app.api.series import router as series_router
 from app.api.settings import router as settings_router
+from app.api.trailers import router_movies as trailers_movies_router
+from app.api.trailers import router_series as trailers_series_router
 from app.core.config import get_settings
+from app.services.downloader import start_worker, stop_worker
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Schema is owned by Alembic migrations (run in the Docker entrypoint).
-    yield
+    start_worker()
+    try:
+        yield
+    finally:
+        stop_worker()
 
 
 settings = get_settings()
@@ -40,3 +48,6 @@ app.include_router(episodes_router, prefix="/api")
 app.include_router(library_router, prefix="/api")
 app.include_router(settings_router, prefix="/api")
 app.include_router(favorites_router, prefix="/api")
+app.include_router(artwork_router, prefix="/api")
+app.include_router(trailers_movies_router, prefix="/api")
+app.include_router(trailers_series_router, prefix="/api")
