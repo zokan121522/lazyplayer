@@ -142,6 +142,8 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
       {showTrailer && series.trailer_url && (
         <TrailerModal
           url={series.trailer_url}
+          trailerStatus={series.trailer_status}
+          localUrl={api.trailerUrl('series', series.id)}
           title={series.title}
           onClose={() => setShowTrailer(false)}
         />

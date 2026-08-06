@@ -1,3 +1,11 @@
+/** Trailer download lifecycle, mirrored from the backend (services/downloader.py). */
+export type TrailerStatus =
+  | 'none'
+  | 'pending'
+  | 'downloading'
+  | 'ready'
+  | 'failed';
+
 export interface Movie {
   id: number;
   tmdb_id: number | null;
@@ -10,6 +18,7 @@ export interface Movie {
   genres: string[];
   rating: number | null;
   trailer_url: string | null;
+  trailer_status: TrailerStatus;
   duration_sec: number | null;
   progress_sec: number;
   progress_percent: number;
@@ -56,6 +65,7 @@ export interface Series {
   genres: string[];
   rating: number | null;
   trailer_url: string | null;
+  trailer_status: TrailerStatus;
   episode_count: number;
   is_favorite: boolean;
 }

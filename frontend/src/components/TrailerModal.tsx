@@ -1,14 +1,26 @@
 import { useEffect } from 'react';
+import type { TrailerStatus } from '../types/movie';
 import { youtubeEmbedUrl } from '../utils/format';
 
 interface Props {
-  url: string;
+  /** YouTube watch URL used as fallback embed when the local trailer is not ready. */
+  url: string | null;
+  trailerStatus: TrailerStatus;
+  /** Authenticated local trailer URL (from api.trailerUrl) played when status is 'ready'. */
+  localUrl: string | null;
   title: string;
   onClose: () => void;
 }
 
-export default function TrailerModal({ url, title, onClose }: Props) {
+export default function TrailerModal({
+  url,
+  trailerStatus,
+  localUrl,
+  title,
+  onClose,
+}: Props) {
   const embedUrl = youtubeEmbedUrl(url);
+  const playLocal = trailerStatus === 'ready' && localUrl != null;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -35,7 +47,16 @@ export default function TrailerModal({ url, title, onClose }: Props) {
         <button className="modal__close" onClick={onClose} aria-label="Close">
           ✕
         </button>
-        {embedUrl ? (
+        {playLocal ? (
+          <video
+            className="trailer-frame"
+            src={localUrl}
+            title={`${title} — trailer`}
+            controls
+            autoPlay
+            playsInline
+          />
+        ) : embedUrl ? (
           <iframe
             className="trailer-frame"
             src={embedUrl}

@@ -130,4 +130,9 @@ export const api = {
     const base = `${BASE_URL}/api/episodes/${id}/stream`;
     return token ? `${base}?token=${encodeURIComponent(token)}` : base;
   },
+  trailerUrl: (kind: 'movie' | 'series', id: number) => {
+    const token = getToken();
+    const base = `${BASE_URL}/api/${kind === 'movie' ? 'movies' : 'series'}/${id}/trailer`;
+    return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  },
 };

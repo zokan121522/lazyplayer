@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { api } from '../api/client';
 import type { Movie } from '../types/movie';
 import { formatDuration, placeholderHue } from '../utils/format';
 import TrailerModal from './TrailerModal';
@@ -58,6 +59,8 @@ export default function Hero({ movie, onMoreInfo }: Props) {
       {showTrailer && movie.trailer_url && (
         <TrailerModal
           url={movie.trailer_url}
+          trailerStatus={movie.trailer_status}
+          localUrl={api.trailerUrl('movie', movie.id)}
           title={movie.title}
           onClose={() => setShowTrailer(false)}
         />
