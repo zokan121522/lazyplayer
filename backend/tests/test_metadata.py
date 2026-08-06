@@ -7,8 +7,13 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import Session
 
+from app.services import artwork
 from app.services.metadata import enrich_file, parse_filename
 from app.services.scanner import duration_seconds
+
+
+async def _noop_download(kind: str, tmdb_id: int, url: str | None) -> None:
+    """Stand-in for artwork.download in tests that must not hit the network."""
 
 
 def test_parse_filename_dotted_title_with_year() -> None:
@@ -58,8 +63,11 @@ class FakeTMDb:
 
 
 @pytest.mark.asyncio
-async def test_enrich_file_creates_movie(db_session: Session) -> None:
+async def test_enrich_file_creates_movie(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
     fake = FakeTMDb()
+    monkeypatch.setattr(artwork, "download", _noop_download)
     path = Path("/media/The.Matrix.1999.mkv")
 
     movie, created = await enrich_file(db_session, path, tmdb=fake)
@@ -87,8 +95,11 @@ async def test_enrich_file_stores_title_when_no_match(db_session: Session) -> No
 
 
 @pytest.mark.asyncio
-async def test_enrich_file_updates_existing_movie(db_session: Session) -> None:
+async def test_enrich_file_updates_existing_movie(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
     fake = FakeTMDb()
+    monkeypatch.setattr(artwork, "download", _noop_download)
     path = Path("/media/The.Matrix.1999.mkv")
 
     await enrich_file(db_session, path, tmdb=fake)

@@ -10,6 +10,7 @@ import queue
 import threading
 from pathlib import Path
 
+from sqlalchemy.orm import Session
 from yt_dlp import YoutubeDL
 
 from app.core.config import get_settings
@@ -37,12 +38,19 @@ def _model_for(kind: str):
     return Movie if kind == "movie" else Series
 
 
-def _find_item(db, kind: str, tmdb_id: int):
+def _find_item(db: Session, kind: str, tmdb_id: int):
     return db.query(_model_for(kind)).filter_by(tmdb_id=tmdb_id).first()
 
 
+def _session_or(db: Session | None) -> tuple[Session, bool]:
+    """Return (session, owns): the injected session, or a fresh one we own."""
+    if db is not None:
+        return db, False
+    return SessionLocal(), True
+
+
 def set_trailer_status(
-    db, kind: str, tmdb_id: int, status: str, path: str | None = None
+    db: Session, kind: str, tmdb_id: int, status: str, path: str | None = None
 ) -> None:
     """Persist a trailer status transition; no-op when the row is missing."""
     item = _find_item(db, kind, tmdb_id)
@@ -73,21 +81,31 @@ def _download(url: str, dest: Path) -> bool:
         return False
 
 
-def _process_job(job: TrailerJob) -> None:
+def _process_job(job: TrailerJob, db: Session | None = None) -> None:
     """Run one trailer job: downloading → ready/failed with DB updates."""
     kind, tmdb_id, url, _title = job
-    with SessionLocal() as db:
-        set_trailer_status(db, kind, tmdb_id, _DOWNLOADING)
+    session, owns = _session_or(db)
+    try:
+        set_trailer_status(session, kind, tmdb_id, _DOWNLOADING)
+    finally:
+        if owns:
+            session.close()
     dest = trailer_path(kind, tmdb_id)
     ok = _download(url, dest)
-    with SessionLocal() as db:
+    session, owns = _session_or(db)
+    try:
         if ok:
-            set_trailer_status(db, kind, tmdb_id, _READY, path=str(dest))
+            set_trailer_status(session, kind, tmdb_id, _READY, path=str(dest))
         else:
-            set_trailer_status(db, kind, tmdb_id, _FAILED)
+            set_trailer_status(session, kind, tmdb_id, _FAILED)
+    finally:
+        if owns:
+            session.close()
 
 
-def enqueue_trailer(kind: str, tmdb_id: int, url: str | None, title: str) -> bool:
+def enqueue_trailer(
+    kind: str, tmdb_id: int, url: str | None, title: str, db: Session | None = None
+) -> bool:
     """Queue a trailer download; False when there is nothing to enqueue.
 
     Skips rows already downloaded or currently downloading (retry rule:
@@ -95,10 +113,14 @@ def enqueue_trailer(kind: str, tmdb_id: int, url: str | None, title: str) -> boo
     """
     if not url:
         return False
-    with SessionLocal() as db:
-        item = _find_item(db, kind, tmdb_id)
+    session, owns = _session_or(db)
+    try:
+        item = _find_item(session, kind, tmdb_id)
         if item is None or item.trailer_status in (_READY, _DOWNLOADING):
             return False
+    finally:
+        if owns:
+            session.close()
     _queue.put((kind, tmdb_id, url, title))
     return True
 

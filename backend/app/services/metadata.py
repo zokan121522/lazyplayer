@@ -27,10 +27,10 @@ async def _cache_artwork(found: dict) -> None:
 
 
 def _enqueue_trailer(
-    kind: str, tmdb_id: int, trailer_url: str | None, title: str
+    db: Session, kind: str, tmdb_id: int, trailer_url: str | None, title: str
 ) -> None:
     """Queue a trailer download for a freshly enriched item."""
-    downloader.enqueue_trailer(kind, tmdb_id, trailer_url, title)
+    downloader.enqueue_trailer(kind, tmdb_id, trailer_url, title, db=db)
 
 
 def _tmdb_client(db: Session) -> TMDbClient:
@@ -93,7 +93,7 @@ async def enrich_file(
         duration_sec=duration_seconds(path),
     )
     await _cache_artwork(found)
-    _enqueue_trailer("movie", found["tmdb_id"], trailer, found["title"] or title)
+    _enqueue_trailer(db, "movie", found["tmdb_id"], trailer, found["title"] or title)
     return movie
 
 
@@ -143,7 +143,7 @@ async def enrich_series_folder(
     if found is not None:
         await _cache_artwork(found)
         _enqueue_trailer(
-            "series", found["tmdb_id"], trailer_url, found["title"] or title
+            db, "series", found["tmdb_id"], trailer_url, found["title"] or title
         )
     return series
 

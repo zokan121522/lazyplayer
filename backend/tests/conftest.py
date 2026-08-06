@@ -14,6 +14,15 @@ from app.core.database import Base, get_db
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def _no_background_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never run the real trailer worker during tests (it would use Postgres)."""
+    from app import main
+
+    monkeypatch.setattr(main, "start_worker", lambda: None)
+    monkeypatch.setattr(main, "stop_worker", lambda: None)
+
+
 @pytest.fixture()
 def db_session() -> Generator[Session, None, None]:
     """In-memory SQLite session (JSON variant works on both engines)."""
