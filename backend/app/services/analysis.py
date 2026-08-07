@@ -5,14 +5,18 @@ against the database to surface problems the user can fix from Settings:
 
 * Series
     - ``typo``      : derived title matches no known series, but is fuzzy-close
-                      to one (e.g. ``Invansion`` -> ``Invasion``).
+                      to one (e.g. ``Invansion`` -> ``Invasion``). Accent-only
+                      differences (``Invasion`` vs ``Invasión``) are ignored.
     - ``duplicate`` : the same (season, episode) exists in two different paths.
     - ``no_marker`` : a folder that does not parse as an episode (lost Cap/S/E
                       marker) and falls through to the plain-title layout.
 * Movies
-    - ``title_mismatch`` : the name on disk parses to a different title than
-                           the one stored in the DB.
-    - ``year_mismatch``  : the year in the name differs from the DB row.
+    - ``title_mismatch`` : the name on disk differs from the stored title only
+                           by accents/case (e.g. ``Agarralo`` -> ``Agárralo``).
+                           Alternative TMDB titles (``Inception`` vs ``Origen``)
+                           are intentional and never flagged.
+    - ``site_token``     : a release-site token (DivxTotal, Okmadrid) is glued
+                           to the file name.
     - ``junk``           : stray ``.url`` / non-video files inside the folder.
 
 Every issue carries a ``path`` (what to rename) and, when applicable, a
@@ -22,6 +26,7 @@ Every issue carries a ``path`` (what to rename) and, when applicable, a
 from __future__ import annotations
 
 import difflib
+import unicodedata
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -63,16 +68,44 @@ def _issue(
     }
 
 
+def _normalize(s: str) -> str:
+    """Lowercase and strip diacritics so ``'Invasión' == 'Invasion'``.
+
+    Accent-only differences (tildes) are not typos the user wants to rename:
+    the download folders use unaccented names on purpose while TMDB titles
+    carry tildes. Matching and the ``typo`` / ``title_mismatch`` checks
+    compare normalized forms.
+    """
+    return "".join(
+        c for c in unicodedata.normalize("NFD", s.lower())
+        if not unicodedata.combining(c)
+    )
+
+
+def _strip_residual_extensions(name: str) -> str:
+    """Drop a trailing video-extension word glued to a folder title.
+
+    Ghost series created by the scanner store ``folder_name`` like
+    ``'Invansion mkv'`` (the extension word ends up inside the title). The
+    parser keeps it, which drops the fuzzy ratio below the threshold; strip it
+    so the typo is compared against the show title only.
+    """
+    head, _, tail = name.rpartition(" ")
+    if tail.lower() in VIDEO_EXTENSIONS:
+        return head
+    return name
+
+
 def _fuzzy_close(a: str, b: str) -> bool:
     """True when ``a`` is fuzzy-close to ``b``.
 
-    A single high similarity threshold (``_FUZZY_RATIO``) is used. A
-    containment requirement would wrongly reject transposition typos like
-    ``Invansion`` vs ``Invasion`` (0.94 ratio, no substring relation).
-    Distinct shows like ``Silo`` vs ``Silo Run`` stay below the threshold
-    (0.67), so they are never merged.
+    A single high similarity threshold (``_FUZZY_RATIO``) is used, comparing
+    accent/case-normalized forms. A containment requirement would wrongly
+    reject transposition typos like ``Invansion`` vs ``Invasion`` (0.94 ratio,
+    no substring relation). Distinct shows like ``Silo`` vs ``Silo Run`` stay
+    below the threshold (0.67), so they are never merged.
     """
-    return difflib.SequenceMatcher(None, a.lower(), b.lower()).ratio() >= _FUZZY_RATIO
+    return difflib.SequenceMatcher(None, _normalize(a), _normalize(b)).ratio() >= _FUZZY_RATIO
 
 
 def _series_targets(db: Session) -> list[tuple[str, str]]:
@@ -88,20 +121,26 @@ def _suggest_series_rename(current: str, targets: list[tuple[str, str]]) -> str 
 
     Preserves the trailing tags/quality markers; only the title portion is
     replaced (``Invansion [HDTV 720p][Cap.203]`` -> ``Invasion ...``).
+    Returns ``None`` when the only difference is accents/case — renaming to
+    add tildes (``Invasion`` -> ``Invasión``) is noise, not a typo.
     """
     stem = Path(current).stem if Path(current).suffix.lower() in VIDEO_EXTENSIONS else current
-    parsed = parse_filename(stem)[0]
+    parsed = _strip_residual_extensions(parse_filename(stem)[0])
     best: tuple[str, str] | None = None
     best_ratio = _FUZZY_RATIO
     for derived, title in targets:
         if derived and _fuzzy_close(parsed, derived):
-            ratio = difflib.SequenceMatcher(None, parsed.lower(), derived).ratio()
+            ratio = difflib.SequenceMatcher(
+                None, _normalize(parsed), _normalize(derived)
+            ).ratio()
             if ratio >= best_ratio:
                 best = (derived, title)
                 best_ratio = ratio
     if best is None:
         return None
     corrected = best[1] if best[1] else best[0]
+    if _normalize(parsed) == _normalize(corrected):
+        return None
     return current.replace(parsed, corrected, 1)
 
 
@@ -118,12 +157,23 @@ def analyze_series(db: Session, series_root: Path) -> list[dict]:
         name = entry.name
         season, episode, _ = parse_episode_filename(name)
 
+        # A registered ghost series must not validate its own typo name: the
+        # scanner stored folder_name="Invansion mkv", so without this the
+        # folder fuzzy-matches itself (ratio 1.0) and the typo is hidden.
+        self_series = repo_series.get_series_by_folder(db, name)
+        if self_series is not None:
+            self_derived = derive_series_title(self_series.title or "")
+            self_title = self_series.title or ""
+            targets_for = [t for t in targets if t != (self_derived, self_title)]
+        else:
+            targets_for = targets
+
         # Loose video file at the root (flat layout without folder).
         if entry.is_file() and entry.suffix.lower() in {".mkv", ".avi", ".mp4", ".mov", ".m4v", ".wmv"}:
             if season is not None and episode is not None:
                 key = (derive_series_title(name), season, episode)
                 seen_episodes.setdefault(key, []).append(entry)
-            suggestion = _suggest_series_rename(name, targets)
+            suggestion = _suggest_series_rename(name, targets_for)
             if suggestion and suggestion != name:
                 issues.append(
                     _issue(
@@ -142,7 +192,7 @@ def analyze_series(db: Session, series_root: Path) -> list[dict]:
 
         # Folder that does not parse as an episode -> lost marker.
         if season is None or episode is None:
-            suggestion = _suggest_series_rename(name, targets)
+            suggestion = _suggest_series_rename(name, targets_for)
             if suggestion and suggestion != name:
                 issues.append(
                     _issue(
@@ -161,7 +211,7 @@ def analyze_series(db: Session, series_root: Path) -> list[dict]:
 
         # A folder that parses as an episode but whose title matches no known
         # series is likely a typo (ghost series on the next scan).
-        suggestion = _suggest_series_rename(name, targets)
+        suggestion = _suggest_series_rename(name, targets_for)
         if suggestion and suggestion != name:
             issues.append(
                 _issue(
@@ -217,11 +267,17 @@ def analyze_movies(db: Session, movies_root: Path) -> list[dict]:
             continue
 
         stem = path.stem if path.suffix.lower() in VIDEO_EXTENSIONS else path.name
-        parsed_title, parsed_year = parse_filename(stem)
+        parsed_title, _ = parse_filename(stem)
         suggestion = _suggest_movie_rename(path, movie)
 
-        # Title mismatch: disk name differs from the enriched DB title.
-        if parsed_title.strip().lower() != (movie.title or "").strip().lower():
+        # Title mismatch: reported ONLY when the difference is accents/case
+        # (e.g. 'Agarralo' -> 'Agárralo'). Alternative TMDB titles on disk
+        # ('Inception' vs 'Origen', 'The Matrix' vs 'Matrix') are intentional
+        # user choices, not typos.
+        if (
+            parsed_title.strip().lower() != (movie.title or "").strip().lower()
+            and _normalize(parsed_title) == _normalize(movie.title or "")
+        ):
             issues.append(
                 _issue(
                     "movie",
@@ -229,22 +285,6 @@ def analyze_movies(db: Session, movies_root: Path) -> list[dict]:
                     path,
                     f"El nombre en disco es '{parsed_title}' pero en la "
                     f"biblioteca figura '{movie.title}'.",
-                    suggestion,
-                )
-            )
-        # Year mismatch.
-        if (
-            parsed_year is not None
-            and movie.year is not None
-            and parsed_year != movie.year
-        ):
-            issues.append(
-                _issue(
-                    "movie",
-                    "year_mismatch",
-                    path,
-                    f"Año en el nombre: {parsed_year}. Año en la biblioteca: "
-                    f"{movie.year}.",
                     suggestion,
                 )
             )

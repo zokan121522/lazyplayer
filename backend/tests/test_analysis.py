@@ -120,11 +120,11 @@ def test_analyze_series_keeps_distinct_shows_separate(
 
 
 def test_analyze_movies_flags_title_mismatch(db_session: Session, tmp_path) -> None:
-    """Disk name differing from the enriched DB title is flagged."""
-    movie_path = tmp_path / "Movies" / "Incr3ibles2HDR.avi"
+    """An accent-only difference in the disk name is flagged as fixable."""
+    movie_path = tmp_path / "Movies" / "Agarralo como puedas (2025).mkv"
     movie_path.parent.mkdir(parents=True)
     movie_path.write_bytes(b"x")
-    _seed_movie(db_session, str(movie_path), "Los Increibles", 2004)
+    _seed_movie(db_session, str(movie_path), "Agárralo como puedas", 2025)
 
     issues = analysis.analyze_movies(db_session, tmp_path / "Movies")
 
@@ -132,21 +132,31 @@ def test_analyze_movies_flags_title_mismatch(db_session: Session, tmp_path) -> N
     issue = issues[0]
     assert issue["type"] == "title_mismatch"
     assert issue["kind"] == "movie"
-    assert "Los Increibles" in issue["detail"]
+    assert issue["suggested_name"] == "Agárralo como puedas (2025).mkv"
 
 
-def test_analyze_movies_flags_year_mismatch(db_session: Session, tmp_path) -> None:
-    """Year in the name differing from the DB year is flagged."""
+def test_analyze_movies_ignores_year_difference(db_session: Session, tmp_path) -> None:
+    """A year differing from the DB row is NOT flagged (TMDB years are not
+    release years on disk; e.g. Hellboy (2026) vs 2024)."""
     movie_path = tmp_path / "Movies" / "Toy Story 4 (2019).avi"
     movie_path.parent.mkdir(parents=True)
     movie_path.write_bytes(b"x")
     _seed_movie(db_session, str(movie_path), "Toy Story 4", 2020)
 
-    issues = analysis.analyze_movies(db_session, tmp_path / "Movies")
+    assert analysis.analyze_movies(db_session, tmp_path / "Movies") == []
 
-    assert [i["type"] for i in issues] == ["year_mismatch"]
-    assert "2019" in issues[0]["detail"]
-    assert "2020" in issues[0]["detail"]
+
+def test_analyze_movies_ignores_alternative_title(
+    db_session: Session, tmp_path
+) -> None:
+    """An alternative TMDB title on disk (Inception vs Origen) is intentional
+    and must never be flagged as a mismatch."""
+    movie_path = tmp_path / "Movies" / "Inception (2010).mp4"
+    movie_path.parent.mkdir(parents=True)
+    movie_path.write_bytes(b"x")
+    _seed_movie(db_session, str(movie_path), "Origen", 2010)
+
+    assert analysis.analyze_movies(db_session, tmp_path / "Movies") == []
 
 
 def test_analyze_movies_flags_site_token(db_session: Session, tmp_path) -> None:
