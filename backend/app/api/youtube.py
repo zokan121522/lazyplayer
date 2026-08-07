@@ -1,0 +1,171 @@
+"""YouTube downloads API: create/list/delete + streaming of finished files."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+
+from app.api.deps import CurrentUser, DbSession, StreamUser
+from app.core.streaming import stream_video
+from app.repositories import youtube_categories as cat_repo
+from app.repositories import youtube_downloads as repo
+from app.schemas.movie import ProgressUpdate
+from app.schemas.youtube import (
+    DownloadCategoryAssign,
+    DownloadCategoryCreate,
+    DownloadCategoryUpdate,
+    YoutubeDownloadCreate,
+    YoutubeDownloadOut,
+    category_payload,
+    youtube_payload,
+)
+from app.services.youtube_downloader import (
+    enqueue_download,
+    extract_metadata,
+)
+
+router = APIRouter(prefix="/youtube", tags=["youtube"])
+
+_READY = "ready"
+
+
+@router.post("/downloads", status_code=201)
+def create_download(body: YoutubeDownloadCreate, db: DbSession, user: CurrentUser) -> dict:
+    """Fetch metadata for a URL and enqueue its background download.
+
+    The description (topic checkpoints) is captured up front so the client can
+    render it immediately, before the worker finishes the video.
+    """
+    meta = extract_metadata(body.url)
+    if meta is None:
+        raise HTTPException(
+            status_code=422, detail="No se pudo leer el vídeo. ¿El enlace es válido?"
+        )
+    row = repo.create(
+        db,
+        url=body.url,
+        title=meta["title"],
+        quality=body.quality,
+        description=meta["description"],
+        thumbnail_url=meta["thumbnail_url"],
+        uploader=meta["uploader"],
+        duration_sec=meta["duration_sec"],
+    )
+    enqueue_download(row.id, body.url, body.quality)
+    return youtube_payload(row)
+
+
+@router.get("/downloads")
+def list_downloads(db: DbSession, user: CurrentUser) -> list[dict]:
+    """All downloads, newest first, with caller-scoped watch progress."""
+    rows = repo.list_all(db)
+    progress = repo.get_progress_map(db, user.id, [r.id for r in rows])
+    return [youtube_payload(row, progress.get(row.id, 0)) for row in rows]
+
+
+@router.get("/downloads/{download_id}")
+def get_download(download_id: int, db: DbSession, user: CurrentUser) -> dict:
+    """A single download (used by the player page)."""
+    row = repo.get_by_id(db, download_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Descarga no encontrada")
+    return youtube_payload(row, repo.get_progress(db, user.id, download_id))
+
+
+@router.post("/downloads/{download_id}/progress", response_model=YoutubeDownloadOut)
+def save_download_progress(
+    download_id: int, body: ProgressUpdate, db: DbSession, user: CurrentUser
+) -> dict:
+    """Persist the caller's watch progress (and optionally media duration)."""
+    row = repo.get_by_id(db, download_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Descarga no encontrada")
+    repo.upsert_progress(
+        db, user.id, download_id, body.progress_sec, body.duration_sec
+    )
+    return youtube_payload(row, body.progress_sec)
+
+
+@router.delete("/downloads/{download_id}", status_code=204)
+def delete_download(download_id: int, db: DbSession, user: CurrentUser) -> None:
+    """Delete a download and its file on disk (when present)."""
+    row = repo.get_by_id(db, download_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Descarga no encontrada")
+    if row.file_path:
+        try:
+            Path(row.file_path).unlink(missing_ok=True)
+        except OSError:
+            pass
+    repo.delete(db, download_id)
+
+
+@router.put("/downloads/{download_id}/category")
+def assign_category(
+    download_id: int, body: DownloadCategoryAssign, db: DbSession, user: CurrentUser
+) -> dict:
+    """Assign a category to a download (None clears it)."""
+    if repo.get_by_id(db, download_id) is None:
+        raise HTTPException(status_code=404, detail="Descarga no encontrada")
+    if body.category_id is not None and cat_repo.get_by_id(db, body.category_id) is None:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    repo.update_category(db, download_id, body.category_id)
+    row = repo.get_by_id(db, download_id)
+    return youtube_payload(row, repo.get_progress(db, user.id, download_id))
+
+
+@router.get("/categories")
+def list_categories(db: DbSession, user: CurrentUser) -> list[dict]:
+    """All categories, alphabetical by name."""
+    return [category_payload(cat) for cat in cat_repo.list_all(db)]
+
+
+@router.post("/categories", status_code=201)
+def create_category(
+    body: DownloadCategoryCreate, db: DbSession, user: CurrentUser
+) -> dict:
+    """Create a new category; 409 when the name already exists."""
+    name = body.name.strip()
+    if cat_repo.get_by_name(db, name) is not None:
+        raise HTTPException(status_code=409, detail="Ya existe una categoría con ese nombre")
+    return category_payload(cat_repo.create(db, name=name, color=body.color))
+
+
+@router.patch("/categories/{category_id}")
+def update_category(
+    category_id: int, body: DownloadCategoryUpdate, db: DbSession, user: CurrentUser
+) -> dict:
+    """Rename/recolor a category."""
+    existing = cat_repo.get_by_name(db, body.name.strip())
+    if existing is not None and existing.id != category_id:
+        raise HTTPException(status_code=409, detail="Ya existe una categoría con ese nombre")
+    row = cat_repo.rename(
+        db, category_id, name=body.name.strip(), color=body.color
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    return category_payload(row)
+
+
+@router.delete("/categories/{category_id}", status_code=204)
+def delete_category(
+    category_id: int, db: DbSession, user: CurrentUser
+) -> None:
+    """Delete a category; its downloads fall back to no category."""
+    if not cat_repo.delete(db, category_id):
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+
+
+@router.get("/downloads/{download_id}/stream")
+def stream_download(download_id: int, db: DbSession, user: StreamUser):
+    """Stream a finished download; 404 unless the file is ready."""
+    row = repo.get_by_id(db, download_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Descarga no encontrada")
+    if row.status != _READY or not row.file_path:
+        raise HTTPException(status_code=404, detail="Descarga no disponible aún")
+    path = Path(row.file_path)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Archivo de descarga no existe")
+    return stream_video(path)

@@ -1,14 +1,18 @@
 import type {
   AnalysisResult,
   AuthResponse,
+  DownloadCategory,
   Episode,
   FavoritesResponse,
   Movie,
   RenameResult,
   ScanResult,
+  SearchResponse,
   Series,
   SeriesDetail,
   Settings,
+  YoutubeDownload,
+  YoutubeQuality,
 } from '../types/movie';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '';
@@ -117,6 +121,10 @@ export const api = {
       }),
     }),
 
+  // Search
+  search: (query: string) =>
+    request<SearchResponse>(`/api/search?q=${encodeURIComponent(query)}`),
+
   // Favorites
   getFavorites: () => request<FavoritesResponse>('/api/favorites'),
   setMovieFavorite: (id: number, favorite: boolean) =>
@@ -146,9 +154,19 @@ export const api = {
     const base = `${BASE_URL}/api/movies/${id}/stream`;
     return token ? `${base}?token=${encodeURIComponent(token)}` : base;
   },
+  streamHlsUrl: (id: number) => {
+    const token = getToken();
+    const base = `${BASE_URL}/api/movies/${id}/stream/hls/index.m3u8`;
+    return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  },
   episodeStreamUrl: (id: number) => {
     const token = getToken();
     const base = `${BASE_URL}/api/episodes/${id}/stream`;
+    return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  },
+  episodeStreamHlsUrl: (id: number) => {
+    const token = getToken();
+    const base = `${BASE_URL}/api/episodes/${id}/stream/hls/index.m3u8`;
     return token ? `${base}?token=${encodeURIComponent(token)}` : base;
   },
   trailerUrl: (kind: 'movie' | 'series', id: number) => {
@@ -156,4 +174,58 @@ export const api = {
     const base = `${BASE_URL}/api/${kind === 'movie' ? 'movies' : 'series'}/${id}/trailer`;
     return token ? `${base}?token=${encodeURIComponent(token)}` : base;
   },
+
+  // YouTube downloads
+  listYoutubeDownloads: () =>
+    request<YoutubeDownload[]>('/api/youtube/downloads'),
+  getYoutubeDownload: (id: number) =>
+    request<YoutubeDownload>(`/api/youtube/downloads/${id}`),
+  saveYoutubeProgress: (
+    id: number,
+    progressSec: number,
+    durationSec?: number,
+  ) =>
+    request<YoutubeDownload>(`/api/youtube/downloads/${id}/progress`, {
+      method: 'POST',
+      body: JSON.stringify({
+        progress_sec: progressSec,
+        duration_sec: durationSec ?? null,
+      }),
+    }),
+  createYoutubeDownload: (url: string, quality: YoutubeQuality) =>
+    request<YoutubeDownload>('/api/youtube/downloads', {
+      method: 'POST',
+      body: JSON.stringify({ url, quality }),
+    }),
+  deleteYoutubeDownload: (id: number) =>
+    request<void>(`/api/youtube/downloads/${id}`, { method: 'DELETE' }),
+  assignYoutubeCategory: (id: number, categoryId: number | null) =>
+    request<YoutubeDownload>(`/api/youtube/downloads/${id}/category`, {
+      method: 'PUT',
+      body: JSON.stringify({ category_id: categoryId }),
+    }),
+  youtubeStreamUrl: (id: number) => {
+    const token = getToken();
+    const base = `${BASE_URL}/api/youtube/downloads/${id}/stream`;
+    return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  },
+
+  // YouTube categories
+  listYoutubeCategories: () => request<DownloadCategory[]>('/api/youtube/categories'),
+  createYoutubeCategory: (name: string, color: string | null) =>
+    request<DownloadCategory>('/api/youtube/categories', {
+      method: 'POST',
+      body: JSON.stringify({ name, color }),
+    }),
+  updateYoutubeCategory: (
+    id: number,
+    name: string,
+    color: string | null,
+  ) =>
+    request<DownloadCategory>(`/api/youtube/categories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name, color }),
+    }),
+  deleteYoutubeCategory: (id: number) =>
+    request<void>(`/api/youtube/categories/${id}`, { method: 'DELETE' }),
 };

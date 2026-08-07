@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 
 from app.api.deps import CurrentUser, DbSession, StreamUser
+from app.core import hls
 from app.core.streaming import stream_video
 from app.repositories import series as repo
 from app.schemas.movie import ProgressUpdate
@@ -38,6 +40,54 @@ def stream_episode(episode_id: int, db: DbSession, user: StreamUser):
     if not path.exists():
         raise HTTPException(status_code=404, detail="Media file missing")
     return stream_video(path)
+
+
+@router.get("/{episode_id}/stream/hls/index.m3u8")
+def stream_episode_hls(
+    episode_id: int,
+    request: Request,
+    db: DbSession,
+    user: StreamUser,
+):
+    """HLS manifest for the episode (seekable playback of transcoded media)."""
+    episode = _episode_or_404(db, episode_id)
+    path = Path(episode.file_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Media file missing")
+    manifest = hls.ensure_hls_manifest(path)
+    if manifest is None:
+        raise HTTPException(
+            status_code=503,
+            detail="HLS manifest is being generated",
+            headers={"Retry-After": "3"},
+        )
+    token = request.query_params.get("token")
+    body = hls.render_manifest(
+        manifest, f"/api/episodes/{episode_id}/stream/hls", token
+    )
+    return Response(
+        content=body,
+        media_type="application/vnd.apple.mpegurl",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@router.get("/{episode_id}/stream/hls/{segment}")
+def stream_episode_hls_segment(
+    episode_id: int,
+    segment: str,
+    db: DbSession,
+    user: StreamUser,
+):
+    """Serve one cached HLS segment/init file (supports HTTP Range)."""
+    episode = _episode_or_404(db, episode_id)
+    path = Path(episode.file_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Media file missing")
+    seg = hls.segment_path(path, segment)
+    if seg is None or not seg.is_file():
+        raise HTTPException(status_code=404, detail="Segment not found")
+    return FileResponse(seg, media_type="video/mp4")
 
 
 @router.post("/{episode_id}/progress", response_model=EpisodeOut)

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse
 
 from app.api.deps import CurrentUser, DbSession, StreamUser
+from app.core import hls
 from app.core.streaming import stream_video
 from app.repositories import favorites as fav_repo
 from app.repositories import movies as repo
@@ -76,6 +78,63 @@ def stream_movie(movie_id: int, db: DbSession, user: StreamUser):
     if not path.exists():
         raise HTTPException(status_code=404, detail="Media file missing")
     return stream_video(path)
+
+
+@router.get("/{movie_id}/stream/hls/index.m3u8")
+def stream_movie_hls(
+    movie_id: int,
+    request: Request,
+    db: DbSession,
+    user: StreamUser,
+):
+    """HLS manifest for the movie (seekable playback of transcoded media).
+
+    Returns 503 (with Retry-After) while the cache is being generated for the
+    first time; the client polls until ready and falls back to the live
+    transcode stream if generation takes too long.
+    """
+    movie = repo.get_by_id(db, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="Movie not found")
+    path = Path(movie.file_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Media file missing")
+    manifest = hls.ensure_hls_manifest(path)
+    if manifest is None:
+        raise HTTPException(
+            status_code=503,
+            detail="HLS manifest is being generated",
+            headers={"Retry-After": "3"},
+        )
+    token = request.query_params.get("token")
+    body = hls.render_manifest(
+        manifest, f"/api/movies/{movie_id}/stream/hls", token
+    )
+    return Response(
+        content=body,
+        media_type="application/vnd.apple.mpegurl",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@router.get("/{movie_id}/stream/hls/{segment}")
+def stream_movie_hls_segment(
+    movie_id: int,
+    segment: str,
+    db: DbSession,
+    user: StreamUser,
+):
+    """Serve one cached HLS segment/init file (supports HTTP Range)."""
+    movie = repo.get_by_id(db, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="Movie not found")
+    path = Path(movie.file_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Media file missing")
+    seg = hls.segment_path(path, segment)
+    if seg is None or not seg.is_file():
+        raise HTTPException(status_code=404, detail="Segment not found")
+    return FileResponse(seg, media_type="video/mp4")
 
 
 @router.post("/{movie_id}/progress", response_model=MovieOut)

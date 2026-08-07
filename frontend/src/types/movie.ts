@@ -134,3 +134,43 @@ export interface FavoritesResponse {
   movies: FavoriteItem[];
   series: FavoriteItem[];
 }
+
+/** Result of GET /api/search — combined local catalog matches. */
+export interface SearchResponse {
+  movies: Movie[];
+  series: Series[];
+}
+
+/** Quality presets offered for YouTube downloads (mirrors backend). */
+export type YoutubeQuality = 'maxima' | '1080p' | '720p' | '480p' | 'minima';
+
+/** Download lifecycle, mirrored from backend (services/youtube_downloader.py). */
+export type YoutubeStatus = 'pending' | 'downloading' | 'ready' | 'failed';
+
+/** A YouTube download row, including the description (study checkpoints). */
+export interface YoutubeDownload {
+  id: number;
+  url: string;
+  title: string;
+  quality: YoutubeQuality;
+  description: string | null;
+  thumbnail_url: string | null;
+  uploader: string | null;
+  duration_sec: number | null;
+  status: YoutubeStatus;
+  progress_percent: number;
+  category_id: number | null;
+  error: string | null;
+  created_at: string;
+  /** Watch (playback) progress, scoped to the logged-in user. */
+  watch_sec: number;
+  watch_percent: number;
+}
+
+/** A user-defined category for YouTube downloads (name + optional color). */
+export interface DownloadCategory {
+  id: number;
+  name: string;
+  color: string | null;
+  created_at: string;
+}

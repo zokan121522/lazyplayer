@@ -1,10 +1,12 @@
 import { Route, Routes } from 'react-router';
 import Navbar from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import Downloads from './pages/Downloads';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import SettingsPage from './pages/Settings';
 import Watch from './pages/Watch';
+import WatchDownload from './pages/WatchDownload';
 import WatchEpisode from './pages/WatchEpisode';
 
 function AppRoutes() {
@@ -28,6 +30,8 @@ function AppRoutes() {
           <Route path="/series/:id" element={<Home />} />
           <Route path="/watch/:id" element={<Watch />} />
           <Route path="/watch/episode/:id" element={<WatchEpisode />} />
+          <Route path="/watch/download/:id" element={<WatchDownload />} />
+          <Route path="/downloads" element={<Downloads />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Routes>
       </main>

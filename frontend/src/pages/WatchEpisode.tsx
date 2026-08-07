@@ -27,6 +27,7 @@ export default function WatchEpisode() {
     <Player
       title={`S${episode.season_number}E${episode.episode_number} · ${episode.title}`}
       src={api.episodeStreamUrl(episode.id)}
+      hlsSrc={api.episodeStreamHlsUrl(episode.id)}
       resumeSec={!finished ? episode.progress_sec : 0}
       save={(currentTime, duration) =>
         void api.saveEpisodeProgress(episode.id, currentTime, duration)

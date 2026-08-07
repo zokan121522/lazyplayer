@@ -189,7 +189,14 @@ async def _transcode_stream(path: Path) -> AsyncIterator[bytes]:
         while chunk := await stdout.read(_CHUNK_SIZE):
             yield chunk
     finally:
-        proc.terminate()
+        # The process may have exited on its own while we were reading
+        # (e.g. ffmpeg error) — terminating an already-reaped subprocess
+        # raises ProcessLookupError, so only terminate a live one.
+        if proc.returncode is None:
+            try:
+                proc.terminate()
+            except ProcessLookupError:
+                pass
         await proc.wait()
 
 

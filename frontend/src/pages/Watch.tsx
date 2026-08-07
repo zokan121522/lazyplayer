@@ -27,6 +27,7 @@ export default function Watch() {
     <Player
       title={movie.title}
       src={api.streamUrl(movie.id)}
+      hlsSrc={api.streamHlsUrl(movie.id)}
       resumeSec={!finished ? movie.progress_sec : 0}
       save={(currentTime, duration) =>
         void api.saveProgress(movie.id, currentTime, duration)

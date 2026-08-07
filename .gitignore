@@ -33,6 +33,7 @@ pgdata/
 *.mkv
 *.avi
 *.mov
+*.m3u8
 
 # --- IDEs ---
 .idea/

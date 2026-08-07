@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.series import Episode
+from app.models.series import Episode, Series
+from app.services import artwork
 
 
 class EpisodeOut(BaseModel):
@@ -70,4 +71,32 @@ def episode_payload(episode: Episode, progress_sec: int = 0) -> dict:
         "duration_sec": episode.duration_sec,
         "progress_sec": progress_sec,
         "progress_percent": percent,
+    }
+
+
+def series_payload(
+    series: Series,
+    episode_count: int = 0,
+    is_favorite: bool = False,
+) -> dict:
+    """Serialize a Series with offline-aware artwork URLs (shared by routers)."""
+    return {
+        "id": series.id,
+        "tmdb_id": series.tmdb_id,
+        "title": series.title,
+        "original_title": series.original_title,
+        "year": series.year,
+        "overview": series.overview,
+        "poster_url": artwork.resolved_url(
+            series.poster_url, "poster", series.tmdb_id
+        ),
+        "backdrop_url": artwork.resolved_url(
+            series.backdrop_url, "backdrop", series.tmdb_id
+        ),
+        "genres": series.genres or [],
+        "rating": series.rating,
+        "trailer_url": series.trailer_url,
+        "trailer_status": series.trailer_status,
+        "episode_count": episode_count,
+        "is_favorite": is_favorite,
     }

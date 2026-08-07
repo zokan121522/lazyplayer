@@ -13,13 +13,24 @@ from fastapi.responses import FileResponse, StreamingResponse
 
 from app.core import streaming
 
+# The _codecs helper re-binds these module attributes; keep the real
+# implementations so they can be restored after every test (mutations must
+# not leak into later test modules in the same suite run).
+_REAL_AUDIO_CODECS = streaming._audio_codecs
+_REAL_VIDEO_CODECS = streaming._video_codecs
+
 
 @pytest.fixture(autouse=True)
-def _clear_codec_cache() -> None:
+def _clear_codec_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     """Never leak codec decisions across tests (lru_cache keyed on path+mtime)."""
     streaming._needs_audio_transcode.cache_clear()
     streaming._needs_video_transcode.cache_clear()
     streaming._needs_transcode.cache_clear()
+    # Undo any attribute mutation from the _codecs helper: without this,
+    # a later test module calling stream_video() would run with the last
+    # fake probe lambdas and wrongly transcode (empty output).
+    monkeypatch.setattr(streaming, "_audio_codecs", _REAL_AUDIO_CODECS)
+    monkeypatch.setattr(streaming, "_video_codecs", _REAL_VIDEO_CODECS)
 
 
 def _fake_media(tmp_path: Path) -> Path:

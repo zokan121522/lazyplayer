@@ -15,6 +15,9 @@ class UserProgress(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "movie_id", name="uq_user_progress_movie"),
         UniqueConstraint("user_id", "episode_id", name="uq_user_progress_episode"),
+        UniqueConstraint(
+            "user_id", "download_id", name="uq_user_progress_download"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -23,6 +26,9 @@ class UserProgress(Base):
     )
     movie_id: Mapped[int | None] = mapped_column(ForeignKey("movies.id"))
     episode_id: Mapped[int | None] = mapped_column(ForeignKey("episodes.id"))
+    download_id: Mapped[int | None] = mapped_column(
+        ForeignKey("youtube_downloads.id", ondelete="CASCADE")
+    )
     progress_sec: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False
     )
