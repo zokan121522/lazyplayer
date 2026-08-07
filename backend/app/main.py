@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.artwork import router as artwork_router
 from app.api.auth import router as auth_router
+from app.api.cast import router as cast_router
 from app.api.episodes import router as episodes_router
 from app.api.favorites import router as favorites_router
 from app.api.health import router as health_router
@@ -61,3 +62,4 @@ app.include_router(artwork_router, prefix="/api")
 app.include_router(trailers_movies_router, prefix="/api")
 app.include_router(trailers_series_router, prefix="/api")
 app.include_router(youtube_router, prefix="/api")
+app.include_router(cast_router, prefix="/api")

@@ -23,6 +23,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-lazyplayer}:${POSTGRES_PASSWORD:-lazyplayer}@db:5432/${POSTGRES_DB:-lazyplayer}
       MEDIA_PATH: /media
+      # YouTube downloads live on the SSD (inside the /media bind mount)
+      YOUTUBE_DIR: /media/youtube
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

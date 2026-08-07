@@ -91,6 +91,37 @@ def update_category(
     return True
 
 
+def list_stuck(db: Session) -> list[YoutubeDownload]:
+    """Rows left in pending/downloading after a restart (never finished).
+
+    The worker queue is in-memory, so a container restart orphans any row
+    that was still pending or mid-download. The worker re-enqueues these at
+    boot; they are the ones the UI shows a "Reanudar" button for.
+    """
+    stmt = select(YoutubeDownload).where(
+        YoutubeDownload.status.in_(("pending", "downloading"))
+    )
+    return list(db.scalars(stmt))
+
+
+def retry(db: Session, download_id: int) -> YoutubeDownload | None:
+    """Reset a non-ready row back to pending so it can be re-enqueued.
+
+    Clears progress, file path and error. Returns None when the row is
+    missing; callers should refuse to retry rows already marked ready.
+    """
+    row = db.get(YoutubeDownload, download_id)
+    if row is None:
+        return None
+    row.status = "pending"
+    row.progress_percent = 0
+    row.file_path = None
+    row.error = None
+    db.commit()
+    db.refresh(row)
+    return row
+
+
 def delete(db: Session, download_id: int) -> bool:
     """Remove a download row; False when the row is missing."""
     row = db.get(YoutubeDownload, download_id)

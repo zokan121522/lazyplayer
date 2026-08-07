@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     media_path: str = "/media"
     hls_cache_dir: str = "/media/.hls_cache"
     data_dir: str = "/data"
+    #: Where YouTube downloads land. Defaults to the Docker volume (/data);
+    #: override with YOUTUBE_DIR to keep videos on the SSD (e.g. /media/youtube).
+    youtube_dir: str = "/data/youtube"
+    lan_ip: str = ""
+    #: Public port network players (Chromecast) must use to reach this
+    #: backend. Docker Compose publishes the API on ${BACKEND_PORT:-8000}.
+    cast_public_port: int = 8000
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://localhost:5173",

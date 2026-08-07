@@ -101,6 +101,32 @@ def delete_download(download_id: int, db: DbSession, user: CurrentUser) -> None:
     repo.delete(db, download_id)
 
 
+@router.post("/downloads/{download_id}/retry")
+def retry_download(download_id: int, db: DbSession, user: CurrentUser) -> dict:
+    """Re-enqueue a download that never finished (pending/downloading/failed).
+
+    The worker queue lives in memory, so downloads left mid-flight after a
+    restart stay stuck forever. This resets the row to pending and queues it
+    again with the URL and quality stored at creation time.
+    """
+    row = repo.get_by_id(db, download_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Descarga no encontrada")
+    if row.status == _READY:
+        raise HTTPException(status_code=409, detail="La descarga ya está completa")
+    # Drop any partial file so yt-dlp starts clean.
+    if row.file_path:
+        try:
+            Path(row.file_path).unlink(missing_ok=True)
+        except OSError:
+            pass
+    row = repo.retry(db, download_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Descarga no encontrada")
+    enqueue_download(row.id, row.url, row.quality)
+    return youtube_payload(row)
+
+
 @router.put("/downloads/{download_id}/category")
 def assign_category(
     download_id: int, body: DownloadCategoryAssign, db: DbSession, user: CurrentUser

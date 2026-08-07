@@ -84,6 +84,22 @@ export interface RenameResult {
   series_updated: boolean;
 }
 
+export interface CastHost {
+  ip: string;
+  port: number;
+  base_url: string;
+}
+
+export interface ContinueEpisode {
+  id: number;
+  season_number: number;
+  episode_number: number;
+  title: string;
+  progress_sec: number;
+  duration_sec: number | null;
+  progress_percent: number;
+}
+
 export interface Series {
   id: number;
   tmdb_id: number | null;
@@ -99,6 +115,7 @@ export interface Series {
   trailer_status: TrailerStatus;
   episode_count: number;
   is_favorite: boolean;
+  continue_episode?: ContinueEpisode | null;
 }
 
 export interface Episode {

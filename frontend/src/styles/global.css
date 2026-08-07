@@ -76,6 +76,50 @@ img {
   color: var(--text);
 }
 
+/* ─── Global download indicator (badge in the navbar) ─── */
+
+.navbar__downloads {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.navbar__downloads:hover {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  transform: scale(1.04);
+}
+
+.navbar__downloads-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: navbar-spin 0.9s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes navbar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navbar__downloads-spinner {
+    animation-duration: 2.5s;
+  }
+}
+
 .navbar__avatar {
   width: 34px;
   height: 34px;
@@ -627,6 +671,19 @@ img {
 .download-card__progress-bar {
   height: 100%;
   background: var(--progress);
+  transition: width 0.6s ease;
+}
+
+.download-card__progress-label {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .download-card__watch {
@@ -703,6 +760,12 @@ img {
 .download-card__action--play {
   background: #fff;
   color: #000;
+}
+
+.download-card__action--retry {
+  background: rgba(46, 125, 50, 0.85);
+  color: #fff;
+  font-size: 0.85rem;
 }
 
 .download-card__action--delete {
@@ -941,11 +1004,108 @@ img {
   color: var(--accent);
 }
 
+.player__toolbar {
+  align-self: flex-start;
+  width: min(100%, 1280px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.player__toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.player__cast-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  opacity: 0.85;
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+.player__cast-btn:hover {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.player__cast-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.player__cast-btn--active {
+  color: var(--accent);
+}
+
+.player__cast-btn--active:hover {
+  color: var(--accent);
+}
+
+.player__cinema-btn {
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+.player__cinema-btn:hover {
+  color: var(--accent);
+}
+
 .player__video {
   width: min(100%, 1280px);
   max-height: 85vh;
   background: #000;
   border-radius: 8px;
+}
+
+.player--cinema {
+  padding: 0;
+  gap: 0;
+}
+
+.player--cinema .player__video {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 0;
+  z-index: 1000;
+}
+
+.player__cinema-exit {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 1001;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 1.1rem;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+.player__cinema-exit:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.85);
 }
 
 .player__loading {
@@ -1186,6 +1346,38 @@ img {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.6rem;
+}
+
+.series-card__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.series-card__progress-bar {
+  height: 100%;
+  background: var(--progress);
+}
+
+.series-card__resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 20px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.series-card__resume:hover {
+  opacity: 0.85;
 }
 
 .series-card__action {

@@ -14,7 +14,7 @@ const QUALITY_OPTIONS: { value: YoutubeQuality; label: string }[] = [
 ];
 
 const STATUS_LABELS: Record<YoutubeDownload['status'], string> = {
-  pending: 'Pendiente',
+  pending: 'Pendiente en cola',
   downloading: 'Descargando…',
   ready: 'Listo',
   failed: 'Error',
@@ -97,6 +97,17 @@ export default function Downloads() {
       refresh();
     } catch {
       setError('No se pudo eliminar la descarga.');
+    }
+  };
+
+  const retry = async (download: YoutubeDownload) => {
+    try {
+      await api.retryYoutubeDownload(download.id);
+      refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'No se pudo reanudar la descarga.',
+      );
     }
   };
 
@@ -211,6 +222,15 @@ export default function Downloads() {
                       Reproducir
                     </Link>
                   )}
+                  {download.status !== 'ready' && (
+                    <button
+                      className="btn btn--ghost btn--sm"
+                      type="button"
+                      onClick={() => void retry(download)}
+                    >
+                      {download.status === 'failed' ? 'Reintentar' : 'Reanudar'}
+                    </button>
+                  )}
                   <button
                     className="btn btn--ghost btn--sm"
                     type="button"
@@ -235,6 +255,7 @@ export default function Downloads() {
               categoryOf={categoryOf}
               onRemove={remove}
               onAssign={assignCategory}
+              onRetry={retry}
             />
           ))}
           <DownloadRow
@@ -244,6 +265,7 @@ export default function Downloads() {
             categoryOf={categoryOf}
             onRemove={remove}
             onAssign={assignCategory}
+            onRetry={retry}
           />
         </div>
       )}

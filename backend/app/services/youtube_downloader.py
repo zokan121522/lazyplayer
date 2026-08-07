@@ -47,7 +47,7 @@ _EXTRACT_OPTIONS = {
 
 def youtube_path(download_id: int) -> Path:
     """Where the downloaded file lives (or will live) for a download id."""
-    return Path(get_settings().data_dir) / "youtube" / f"{download_id}.mp4"
+    return Path(get_settings().youtube_dir) / f"{download_id}.mp4"
 
 
 def extract_metadata(url: str) -> dict | None:
@@ -168,13 +168,30 @@ def _worker_loop() -> None:
 
 
 def start_youtube_worker() -> threading.Thread:
-    """Start the background YouTube worker (idempotent)."""
+    """Start the background YouTube worker (idempotent).
+
+    Re-enqueues any rows left in pending/downloading by a previous run: the
+    queue is in-memory, so a container restart orphans those downloads unless
+    we re-queue them here at boot.
+    """
     global _thread
     if _thread is not None and _thread.is_alive():
         return _thread
+    _requeue_stuck()
     _thread = threading.Thread(target=_worker_loop, daemon=True, name="youtube-worker")
     _thread.start()
     return _thread
+
+
+def _requeue_stuck() -> None:
+    """Re-queue rows orphaned by a previous process (pending/downloading)."""
+    try:
+        with SessionLocal() as session:
+            stuck = repo.list_stuck(session)
+    except Exception:  # noqa: BLE001 — boot must not fail on DB hiccups
+        return
+    for row in stuck:
+        _queue.put((row.id, row.url, row.quality))
 
 
 def stop_youtube_worker() -> None:

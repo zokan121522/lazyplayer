@@ -3,7 +3,7 @@ import type { DownloadCategory, YoutubeDownload } from '../types/movie';
 import { formatDuration, placeholderHue } from '../utils/format';
 
 const STATUS_LABELS: Record<YoutubeDownload['status'], string> = {
-  pending: 'Pendiente',
+  pending: 'Pendiente en cola',
   downloading: 'Descargando…',
   ready: 'Listo',
   failed: 'Error',
@@ -15,6 +15,7 @@ interface Props {
   categories: DownloadCategory[];
   onRemove: (download: YoutubeDownload) => void;
   onAssign: (downloadId: number, categoryId: number | null) => void;
+  onRetry: (download: YoutubeDownload) => void;
 }
 
 /** Netflix-style card for a YouTube download (16:9, hover-expand). */
@@ -24,6 +25,7 @@ export default function DownloadCard({
   categories,
   onRemove,
   onAssign,
+  onRetry,
 }: Props) {
   const hue = placeholderHue(download.id);
   const placeholder =
@@ -49,12 +51,17 @@ export default function DownloadCard({
           </span>
         )}
         {download.status === 'downloading' && (
-          <div className="download-card__progress">
-            <div
-              className="download-card__progress-bar"
-              style={{ width: `${download.progress_percent}%` }}
-            />
-          </div>
+          <>
+            <div className="download-card__progress">
+              <div
+                className="download-card__progress-bar"
+                style={{ width: `${download.progress_percent}%` }}
+              />
+            </div>
+            <span className="download-card__progress-label">
+              {download.progress_percent}%
+            </span>
+          </>
         )}
         {download.status === 'ready' && download.watch_percent > 0 && (
           <div className="download-card__watch">
@@ -72,7 +79,13 @@ export default function DownloadCard({
               .join(' · ') || 'YouTube'}
           </p>
           <p className="download-card__status">
-            {STATUS_LABELS[download.status]} · {download.quality}
+            {STATUS_LABELS[download.status]}
+            {download.status === 'downloading' &&
+              ` ${download.progress_percent}%`}
+            {download.status === 'ready' && ' ✓'}
+            {download.status === 'failed' && ' ✗'}
+            {' · '}
+            {download.quality}
           </p>
           {download.error && (
             <p className="download-card__error">{download.error}</p>
@@ -87,6 +100,23 @@ export default function DownloadCard({
               >
                 ▶
               </Link>
+            )}
+            {download.status !== 'ready' && (
+              <button
+                className="download-card__action download-card__action--retry"
+                type="button"
+                onClick={() => onRetry(download)}
+                aria-label={
+                  download.status === 'failed' ? 'Reintentar' : 'Reanudar'
+                }
+                title={
+                  download.status === 'failed'
+                    ? 'Reintentar descarga'
+                    : 'Reanudar descarga'
+                }
+              >
+                ↻
+              </button>
             )}
             <select
               className="download-card__category"

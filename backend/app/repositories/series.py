@@ -145,6 +145,50 @@ def episode_count(db: Session, series_id: int) -> int:
     return int(db.scalar(stmt) or 0)
 
 
+def get_continue_map(
+    db: Session, user_id: int, series_ids: list[int]
+) -> dict[int, tuple[Episode, int]]:
+    """Most recent in-progress episode per series ('Continue watching').
+
+    Returns a ``{series_id: (Episode, progress_sec)}`` map where each episode
+    is the last one the user watched (by update time) that is not yet
+    finished (progress below duration, or unknown duration). Bulk: two
+    queries total regardless of catalog size.
+    """
+    if not series_ids:
+        return {}
+    stmt = select(Episode).where(Episode.series_id.in_(series_ids))
+    episodes = list(db.scalars(stmt))
+    if not episodes:
+        return {}
+    episode_by_id: dict[int, Episode] = {e.id: e for e in episodes}
+    progress_stmt = select(UserProgress).where(
+        UserProgress.user_id == user_id,
+        UserProgress.episode_id.in_([e.id for e in episodes]),
+    )
+    # (updated_at desc, episode_id asc) so the last watched episode of a
+    # series is considered first; ties break deterministically.
+    rows = sorted(
+        (
+            row
+            for row in db.scalars(progress_stmt)
+            if row.episode_id is not None
+        ),
+        key=lambda r: (r.updated_at, r.episode_id),
+        reverse=True,
+    )
+    continue_map: dict[int, tuple[Episode, int]] = {}
+    for row in rows:
+        ep = episode_by_id.get(row.episode_id)
+        if ep is None or ep.series_id in continue_map:
+            continue
+        if row.progress_sec > 0 and (
+            ep.duration_sec is None or row.progress_sec < ep.duration_sec
+        ):
+            continue_map[ep.series_id] = (ep, row.progress_sec)
+    return continue_map
+
+
 def get_episode_progress(db: Session, user_id: int, episode_id: int) -> int:
     """Saved progress seconds for a user/episode (0 when none)."""
     stmt = select(UserProgress).where(

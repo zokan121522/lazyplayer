@@ -23,6 +23,22 @@ class EpisodeOut(BaseModel):
     progress_percent: float = 0.0
 
 
+class ContinueEpisodeOut(BaseModel):
+    """Most recent in-progress episode of a series for the caller.
+
+    Lets catalog cards render a 'Resume S1E3 · 12:34' affordance without
+    fetching the full series detail.
+    """
+
+    id: int
+    season_number: int
+    episode_number: int
+    title: str
+    progress_sec: int
+    duration_sec: int | None
+    progress_percent: float
+
+
 class SeasonOut(BaseModel):
     """A season with its episodes, ordered."""
 
@@ -49,6 +65,7 @@ class SeriesOut(BaseModel):
     trailer_status: str = "none"
     episode_count: int = 0
     is_favorite: bool = False
+    continue_episode: ContinueEpisodeOut | None = None
 
 
 class SeriesDetailOut(SeriesOut):
@@ -78,8 +95,29 @@ def series_payload(
     series: Series,
     episode_count: int = 0,
     is_favorite: bool = False,
+    continue_episode: tuple[Episode, int] | None = None,
 ) -> dict:
-    """Serialize a Series with offline-aware artwork URLs (shared by routers)."""
+    """Serialize a Series with offline-aware artwork URLs (shared by routers).
+
+    ``continue_episode`` is an ``(Episode, progress_sec)`` pair describing
+    the caller's most recent in-progress episode, serialized into the
+    ``continue_episode`` object (or None when there is none).
+    """
+    continue_payload = None
+    if continue_episode is not None:
+        ep, progress_sec = continue_episode
+        percent = 0.0
+        if ep.duration_sec:
+            percent = round(min(progress_sec / ep.duration_sec * 100, 100.0), 1)
+        continue_payload = {
+            "id": ep.id,
+            "season_number": ep.season_number,
+            "episode_number": ep.episode_number,
+            "title": ep.title,
+            "progress_sec": progress_sec,
+            "duration_sec": ep.duration_sec,
+            "progress_percent": percent,
+        }
     return {
         "id": series.id,
         "tmdb_id": series.tmdb_id,
@@ -99,4 +137,5 @@ def series_payload(
         "trailer_status": series.trailer_status,
         "episode_count": episode_count,
         "is_favorite": is_favorite,
+        "continue_episode": continue_payload,
     }

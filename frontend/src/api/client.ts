@@ -1,6 +1,7 @@
 import type {
   AnalysisResult,
   AuthResponse,
+  CastHost,
   DownloadCategory,
   Episode,
   FavoritesResponse,
@@ -149,12 +150,12 @@ export const api = {
     }),
 
   // Streaming
+  getCastHost: () => request<CastHost>('/api/cast/host'),
   streamUrl: (id: number) => {
     const token = getToken();
     const base = `${BASE_URL}/api/movies/${id}/stream`;
     return token ? `${base}?token=${encodeURIComponent(token)}` : base;
-  },
-  streamHlsUrl: (id: number) => {
+  },  streamHlsUrl: (id: number) => {
     const token = getToken();
     const base = `${BASE_URL}/api/movies/${id}/stream/hls/index.m3u8`;
     return token ? `${base}?token=${encodeURIComponent(token)}` : base;
@@ -196,6 +197,10 @@ export const api = {
     request<YoutubeDownload>('/api/youtube/downloads', {
       method: 'POST',
       body: JSON.stringify({ url, quality }),
+    }),
+  retryYoutubeDownload: (id: number) =>
+    request<YoutubeDownload>(`/api/youtube/downloads/${id}/retry`, {
+      method: 'POST',
     }),
   deleteYoutubeDownload: (id: number) =>
     request<void>(`/api/youtube/downloads/${id}`, { method: 'DELETE' }),

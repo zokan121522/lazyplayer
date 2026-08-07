@@ -19,12 +19,17 @@ router = APIRouter(prefix="/series", tags=["series"])
 
 @router.get("", response_model=list[SeriesOut])
 def list_series(user: CurrentUser, db: DbSession) -> list[dict]:
-    """All series with their episode counts, for catalog rows."""
+    """All series with their episode counts and the caller's watch progress."""
     items = repo.list_series(db)
     favs = fav_repo.favorite_series_ids(db, user.id)
+    continue_map = repo.get_continue_map(db, user.id, [s.id for s in items])
     return [
         {
-            **series_payload(s, episode_count=repo.episode_count(db, s.id)),
+            **series_payload(
+                s,
+                episode_count=repo.episode_count(db, s.id),
+                continue_episode=continue_map.get(s.id),
+            ),
             "is_favorite": s.id in favs,
         }
         for s in items

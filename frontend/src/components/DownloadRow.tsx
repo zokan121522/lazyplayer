@@ -10,6 +10,7 @@ interface Props {
   categoryOf: (download: YoutubeDownload) => DownloadCategory | null;
   onRemove: (download: YoutubeDownload) => void;
   onAssign: (downloadId: number, categoryId: number | null) => void;
+  onRetry: (download: YoutubeDownload) => void;
 }
 
 /** Netflix-style horizontal row of YouTube download cards. */
@@ -21,6 +22,7 @@ export default function DownloadRow({
   categoryOf,
   onRemove,
   onAssign,
+  onRetry,
 }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -64,6 +66,7 @@ export default function DownloadRow({
               categories={categories}
               onRemove={onRemove}
               onAssign={onAssign}
+              onRetry={onRetry}
             />
           ))}
         </div>

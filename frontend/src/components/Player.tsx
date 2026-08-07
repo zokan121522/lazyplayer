@@ -2,6 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import Hls from 'hls.js';
 import {
+  attachRemotePlayer,
+  castMedia,
+  getCastBaseUrl,
+  getCastState,
+  initCast,
+  isCastActive,
+  onCastState,
+  stopCast,
+  type CastUiState,
+} from '../utils/cast';
+import {
   formatChapterTime,
   getActiveChapterIndex,
   type Chapter,
@@ -34,10 +45,58 @@ export default function Player({
   const saveRef = useRef(save);
   saveRef.current = save;
   const [activeChapter, setActiveChapter] = useState(-1);
+  const [cinema, setCinema] = useState(false);
+  const [castState, setCastState] = useState<CastUiState>('unavailable');
+
+  // Remote (Chromecast) playback position getter + flag mirroring castState,
+  // kept in refs so the save interval reads them without re-subscribing.
+  const remoteTimeRef = useRef<() => number>(() => 0);
+  const castActiveRef = useRef(false);
+  const wasPlayingRef = useRef(false);
 
   useEffect(() => {
     activeChapterRef.current?.scrollIntoView({ block: 'nearest' });
   }, [activeChapter]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCinema(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Cast SDK lifecycle: init once, mirror state changes into local UI.
+  useEffect(() => {
+    initCast();
+    setCastState(getCastState());
+    const unsubscribe = onCastState(setCastState);
+    return () => unsubscribe();
+  }, []);
+
+  // When a cast session becomes active, pause the local element (the
+  // Chromecast owns playback). When it ends, resume locally where the
+  // remote player left off.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const wasCasting = castActiveRef.current;
+    castActiveRef.current = isCastActive();
+    if (isCastActive() && !wasCasting) {
+      wasPlayingRef.current = !video.paused;
+      remoteTimeRef.current = attachRemotePlayer();
+      video.pause();
+    } else if (!isCastActive() && wasCasting) {
+      saveRef.current(
+        Math.floor(remoteTimeRef.current()),
+        Math.floor(video.duration),
+      );
+      if (wasPlayingRef.current) {
+        video.currentTime = Math.min(remoteTimeRef.current(), video.duration - 1);
+        void video.play().catch(() => undefined);
+      }
+    }
+  }, [castState]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -49,6 +108,14 @@ export default function Player({
     let hasResumed = false;
 
     const doSave = () => {
+      if (castActiveRef.current) {
+        const t = remoteTimeRef.current();
+        const d = video.duration;
+        if (t > 0 && d > 0) {
+          saveRef.current(Math.floor(t), Math.floor(d));
+        }
+        return;
+      }
       if (video.duration === 0) return;
       saveRef.current(Math.floor(video.currentTime), Math.floor(video.duration));
     };
@@ -131,20 +198,93 @@ export default function Player({
     };
   }, [src, hlsSrc, resumeSec]);
 
+  const handleCastClick = async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (castState === 'casting' || castState === 'connecting') {
+      stopCast();
+      return;
+    }
+    try {
+      const base = await getCastBaseUrl();
+      const target = hlsSrc ?? src;
+      const url = new URL(target, base).href;
+      const currentTime = video.currentTime;
+      await castMedia({ url, title, currentTime });
+    } catch {
+      setCastState('idle');
+    }
+  };
+
   return (
-    <div className="player">
-      <button className="player__back" onClick={() => navigate(-1)}>
-        ← Back
-      </button>
-      <h1 className="player__title">{title}</h1>
+    <div className={cinema ? 'player player--cinema' : 'player'}>
+      {!cinema && (
+        <>
+          <div className="player__toolbar">
+            <button className="player__back" onClick={() => navigate(-1)}>
+              ← Back
+            </button>
+            <div className="player__toolbar-right">
+              <button
+                className={
+                  castState === 'casting'
+                    ? 'player__cast-btn player__cast-btn--active'
+                    : 'player__cast-btn'
+                }
+                type="button"
+                onClick={() => void handleCastClick()}
+                disabled={castState === 'unavailable'}
+                title={
+                  castState === 'casting'
+                    ? 'Detener Chromecast'
+                    : castState === 'unavailable'
+                      ? 'Chromecast no disponible'
+                      : 'Reproducir en Chromecast'
+                }
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.92-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" />
+                </svg>
+              </button>
+              <button
+                className="player__cinema-btn"
+                type="button"
+                onClick={() => setCinema(true)}
+                title="Modo cine: solo la película (compartir pantalla)"
+              >
+                ⛶
+              </button>
+            </div>
+          </div>
+          <h1 className="player__title">{title}</h1>
+        </>
+      )}
       <video
         ref={videoRef}
-        className="player__video"
+        className={
+          cinema ? 'player__video player__video--cinema' : 'player__video'
+        }
         controls
         autoPlay
         playsInline
       />
-      {chapters.length > 0 && (
+      {cinema && (
+        <button
+          className="player__cinema-exit"
+          type="button"
+          onClick={() => setCinema(false)}
+          title="Salir de modo cine (Esc)"
+        >
+          ✕
+        </button>
+      )}
+      {!cinema && chapters.length > 0 && (
         <div className="player__chapters">
           <h2 className="player__chapters-title">Capítulos</h2>
           <div className="player__chapters-list">
