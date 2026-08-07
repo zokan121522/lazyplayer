@@ -26,7 +26,7 @@ services:
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
-      - ${MEDIA_PATH}:/media:ro
+      - ${MEDIA_PATH}:/media:rw
       - lazyplayer-data:/data
     depends_on:
       db:

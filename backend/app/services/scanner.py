@@ -85,13 +85,21 @@ def parse_episode_filename(name: str) -> tuple[int | None, int | None, str]:
         'Invasion.T1E05.Castellano.mkv'                    -> (1, 5, 'Invasion')
         'Invasion - Temporada 1 [HDTV][Cap.105]...avi'     -> (1, 5, 'Invasion')
         'My.Clip.mp4'                                      -> (None, None, 'My Clip')
+
+    ``name`` may be a file name or a folder name. The trailing extension is
+    stripped only for real video files; folder names (e.g. ``Silo [HDTV]
+    [Cap.104]``) are kept whole so the ``Cap.104`` marker survives.
     """
-    stem = Path(name).stem
+    path = Path(name)
+    stem = path.stem if path.suffix.lower() in VIDEO_EXTENSIONS else name
     match = _EPISODE_RE.search(stem)
     if match:
         season = int(match.group(1) or match.group(3))
         episode = int(match.group(2) or match.group(4))
-        title = _strip_tags(_EPISODE_RE.sub(" ", stem))
+        # The show title lives in the parent folder for the traditional
+        # layout, so the episode title is the text AFTER the S/E marker
+        # ('Breaking.Bad.S01E01.Pilot.mkv' -> 'Pilot').
+        title = _strip_tags(stem[match.end() :])
         return season, episode, title
 
     cap = _CAP_RE.search(stem)
@@ -189,6 +197,17 @@ def _series_title_from_episode(stem: str) -> tuple[str, int | None]:
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" -")
     title, year = parse_filename(cleaned)
     return title, year
+
+
+def derive_series_title(stem: str) -> str:
+    """Canonical, lower-cased show title used to consolidate series entries.
+
+    Two releases of the same show that differ only in tags/season markers
+    ("Silo - Temporada 1 [HDTV][Cap.104]" vs "Silo -Temporada 1") share
+    the same derived key, so they map onto a single series row.
+    """
+    title, _ = _series_title_from_episode(stem)
+    return title.strip().lower()
 
 
 def series_structure(root: str | Path) -> list[dict]:

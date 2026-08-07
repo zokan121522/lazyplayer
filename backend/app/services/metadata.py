@@ -150,8 +150,13 @@ async def enrich_series_folder(
 
 async def scan_and_enrich_series(
     db: Session, entries: list[dict], tmdb: TMDbClient | None = None
-) -> tuple[int, int, int]:
-    """Enrich series descriptors; returns (series, episodes_created, episodes_updated)."""
+) -> tuple[int, int, int, int]:
+    """Enrich series descriptors; returns (series, episodes_created, episodes_updated, removed).
+
+    Episodes are upserted by file path, so a rescan reassigns them to the
+    canonical series (matched by derived title). Series left with zero
+    episodes afterwards are orphans of tag-variant folders and are deleted.
+    """
     episodes_created = episodes_updated = 0
     for entry in entries:
         series = await enrich_series_folder(
@@ -172,4 +177,5 @@ async def scan_and_enrich_series(
                 episodes_created += 1
             else:
                 episodes_updated += 1
-    return len(entries), episodes_created, episodes_updated
+    removed = repo_series.delete_series_without_episodes(db)
+    return len(entries), episodes_created, episodes_updated, removed

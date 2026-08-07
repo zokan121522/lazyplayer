@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.series import Episode, Series
 from app.models.user_progress import UserProgress
+from app.services.scanner import derive_series_title
 
 
 def get_series_by_id(db: Session, series_id: int) -> Series | None:
@@ -18,6 +19,26 @@ def get_series_by_folder(db: Session, folder_name: str) -> Series | None:
     """Return a series by its unique folder name, or None."""
     stmt = select(Series).where(Series.folder_name == folder_name)
     return db.scalar(stmt)
+
+
+def get_series_by_derived_title(db: Session, title: str) -> Series | None:
+    """Return a series whose *derived* title matches ``title``, or None.
+
+    Uses the same canonicalization as the scanner (tags/season markers
+    stripped), so "Silo - Temporada 1 [HDTV][Cap.104]" and "Silo" both
+    resolve to the same series. Prefers the row whose folder name already
+    equals the derived title (the canonical one), falling back to the
+    oldest series with a matching title.
+    """
+    key = derive_series_title(title)
+    stmt = select(Series).order_by(Series.created_at.asc())
+    best: Series | None = None
+    for series in db.scalars(stmt):
+        if derive_series_title(series.folder_name) == key:
+            return series
+        if best is None and derive_series_title(series.title or "") == key:
+            best = series
+    return best
 
 
 def list_series(db: Session) -> list[Series]:
@@ -50,8 +71,21 @@ def get_episode_by_file_path(db: Session, file_path: str) -> Episode | None:
 def upsert_by_folder(
     db: Session, folder_name: str, **fields: object
 ) -> tuple[Series, bool]:
-    """Create or update a series by folder name; returns (series, created)."""
+    """Create or update a series by folder name; returns (series, created).
+
+    When no series carries the exact folder name, falls back to matching by
+    the derived title so tag/season variants of the same show consolidate
+    into one row instead of creating duplicates.
+    """
     existing = get_series_by_folder(db, folder_name)
+    if existing is None:
+        title = fields.get("title")
+        if isinstance(title, str):
+            existing = get_series_by_derived_title(db, title)
+            if existing is not None:
+                # Adopt the canonical folder name so the next scan matches by
+                # exact folder instead of falling back to title matching.
+                existing.folder_name = folder_name
     if existing is None:
         series = Series(folder_name=folder_name, **fields)
         db.add(series)
@@ -63,6 +97,26 @@ def upsert_by_folder(
     db.commit()
     db.refresh(existing)
     return existing, False
+
+
+def delete_series_without_episodes(db: Session) -> int:
+    """Delete series that ended up with zero episodes (orphans after rescan).
+
+    When a rescan reassigns episodes to a canonical series (by file path),
+    the tag-variant series rows become empty and are no longer needed.
+    Returns the number of series removed.
+    """
+    stmt = (
+        select(Series)
+        .outerjoin(Episode, Episode.series_id == Series.id)
+        .group_by(Series.id)
+        .having(func.count(Episode.id) == 0)
+    )
+    orphans = list(db.scalars(stmt))
+    for series in orphans:
+        db.delete(series)
+    db.commit()
+    return len(orphans)
 
 
 def upsert_episode(

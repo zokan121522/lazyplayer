@@ -1,8 +1,10 @@
 import type {
+  AnalysisResult,
   AuthResponse,
   Episode,
   FavoritesResponse,
   Movie,
+  RenameResult,
   ScanResult,
   Series,
   SeriesDetail,
@@ -41,7 +43,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     window.dispatchEvent(new Event('lazyplayer:unauthorized'));
   }
   if (!resp.ok) {
-    throw new Error(`${resp.status} ${resp.statusText}`);
+    // FastAPI incluye `detail` (p. ej. mensajes 422 en español); surfácéalo
+    // para que el usuario vea el motivo real, no un código genérico.
+    let detail = '';
+    try {
+      const body = (await resp.json()) as { detail?: unknown };
+      if (typeof body.detail === 'string') {
+        detail = body.detail;
+      }
+    } catch {
+      // El body no era JSON; usamos el status genérico.
+    }
+    throw new Error(
+      detail ? `${resp.status} ${detail}` : `${resp.status} ${resp.statusText}`,
+    );
   }
   // 204 No Content (and other empty bodies) must not go through resp.json().
   if (resp.status === 204) {
@@ -118,6 +133,12 @@ export const api = {
     request<ScanResult>('/api/library/scan', { method: 'POST' }),
   enrichLibrary: () =>
     request<ScanResult>('/api/library/enrich', { method: 'POST' }),
+  getAnalysis: () => request<AnalysisResult>('/api/library/analysis'),
+  renameMedia: (path: string, newName: string) =>
+    request<RenameResult>('/api/library/rename', {
+      method: 'POST',
+      body: JSON.stringify({ path, new_name: newName }),
+    }),
 
   // Streaming
   streamUrl: (id: number) => {

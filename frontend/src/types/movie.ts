@@ -53,6 +53,37 @@ export interface ScanResult {
   episodes_updated: number;
 }
 
+/** Issue detected by the media analysis (typo/duplicate/junk in names). */
+export interface AnalysisIssue {
+  kind: 'movie' | 'series';
+  type:
+    | 'typo'
+    | 'duplicate'
+    | 'title_mismatch'
+    | 'year_mismatch'
+    | 'site_token'
+    | 'junk';
+  path: string;
+  current_name: string;
+  suggested_name: string | null;
+  detail: string;
+  matches: string[];
+}
+
+export interface AnalysisResult {
+  issues: AnalysisIssue[];
+  count: number;
+}
+
+/** Result of POST /api/library/rename. */
+export interface RenameResult {
+  path: string;
+  new_path: string;
+  movie_updated: boolean;
+  episode_updated: boolean;
+  series_updated: boolean;
+}
+
 export interface Series {
   id: number;
   tmdb_id: number | null;

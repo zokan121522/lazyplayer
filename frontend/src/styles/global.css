@@ -1092,3 +1092,104 @@ img {
   color: #ff6b74;
   font-size: 0.9rem;
 }
+
+/* ---- Settings: naming analysis issues ---- */
+.settings__issues {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings__issue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.1rem;
+  background: var(--surface-hover);
+  border-radius: 8px;
+  border-left: 3px solid var(--accent);
+}
+
+.settings__issue--series {
+  border-left-color: #f59e0b;
+}
+
+.settings__issue-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.settings__issue-kind,
+.settings__issue-type {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.settings__issue-kind {
+  background: var(--accent);
+  color: #fff;
+}
+
+.settings__issue--series .settings__issue-kind {
+  background: #f59e0b;
+}
+
+.settings__issue-type {
+  background: rgba(229, 9, 20, 0.15);
+  color: #ff6b74;
+}
+
+.settings__issue-path {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.settings__issue-names {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  font-size: 0.95rem;
+  flex-wrap: wrap;
+}
+
+.settings__issue-current {
+  color: #ff6b74;
+  text-decoration: line-through;
+}
+
+.settings__issue-arrow {
+  color: var(--muted);
+}
+
+.settings__issue-suggested {
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.settings__issue-detail {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.settings__issue-action {
+  margin-top: 0.25rem;
+}
+
+.settings__issue-manual {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-style: italic;
+}

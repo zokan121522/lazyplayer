@@ -1,4 +1,9 @@
-"""Video streaming helpers (HTTP Range + on-the-fly AC3/EAC3 to AAC transcode)."""
+"""Video streaming helpers (HTTP Range + on-the-fly transcode to browser-safe codecs).
+
+Transcodes audio (AC3/EAC3/MP3) to AAC and legacy video codecs (MPEG-4
+Part 2 / Xvid / DivX from old AVIs) to H.264 when the browser cannot
+decode them natively.
+"""
 
 from __future__ import annotations
 
@@ -22,8 +27,31 @@ _CONTENT_TYPES: dict[str, str] = {
 }
 
 # Audio codecs most browsers cannot decode natively (no AC3/EAC3 in
-# Chrome/Edge/Firefox/Safari). These trigger the on-the-fly transcode.
-_UNSUPPORTED_AUDIO_CODECS: frozenset[str] = frozenset({"ac3", "eac3"})
+# Chrome/Edge/Firefox/Safari; MP3-in-MP4 is not consistently supported).
+# These trigger the on-the-fly transcode.
+_UNSUPPORTED_AUDIO_CODECS: frozenset[str] = frozenset({"ac3", "eac3", "mp3"})
+
+# Legacy video codecs browsers cannot play. MPEG-4 Part 2 (Xvid/DivX)
+# reports as "mpeg4" in ffprobe and is what old AVIs carry.
+_UNSUPPORTED_VIDEO_CODECS: frozenset[str] = frozenset(
+    {
+        "mpeg4",
+        "msmpeg4",
+        "msmpeg4v2",
+        "msmpeg4v3",
+        "wmv1",
+        "wmv2",
+        "wmv3",
+        "vc1",
+        "rv10",
+        "rv20",
+        "rv30",
+        "rv40",
+        "vp6f",
+        "vp6",
+        "vp7",
+    }
+)
 
 _AUDIO_BITRATE = "192k"
 _CHUNK_SIZE = 64 * 1024
@@ -69,14 +97,61 @@ def _audio_codecs(path: Path) -> set[str]:
     return {s.get("codec_name") for s in streams if s.get("codec_name")}
 
 
+def _video_codecs(path: Path) -> set[str]:
+    """Video codec names present in a file, via ffprobe (empty on failure)."""
+    proc = subprocess.run(
+        [
+            _bin("ffprobe"),
+            "-v",
+            "error",
+            "-select_streams",
+            "v",
+            "-show_entries",
+            "stream=codec_name",
+            "-of",
+            "json",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=_PROBE_TIMEOUT_SEC,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return set()
+    try:
+        streams = json.loads(proc.stdout).get("streams", [])
+    except json.JSONDecodeError:
+        return set()
+    return {s.get("codec_name") for s in streams if s.get("codec_name")}
+
+
 @lru_cache(maxsize=256)
 def _needs_audio_transcode(path: str, mtime: int) -> bool:
     """True when the file carries audio the browser cannot decode."""
     return bool(_audio_codecs(Path(path)) & _UNSUPPORTED_AUDIO_CODECS)
 
 
+@lru_cache(maxsize=256)
+def _needs_video_transcode(path: str, mtime: int) -> bool:
+    """True when the file carries legacy video the browser cannot decode."""
+    return bool(_video_codecs(Path(path)) & _UNSUPPORTED_VIDEO_CODECS)
+
+
+@lru_cache(maxsize=256)
+def _needs_transcode(path: str, mtime: int) -> bool:
+    """True when audio or video must be transcoded on the fly."""
+    return _needs_audio_transcode(path, mtime) or _needs_video_transcode(path, mtime)
+
+
 def _transcode_command(path: Path) -> list[str]:
-    """ffmpeg args: copy video, convert audio to AAC, fragmented MP4 to stdout."""
+    """ffmpeg args: re-encode video to H.264 only when required, always AAC audio."""
+    mtime = int(path.stat().st_mtime)
+    video_args = (
+        ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]
+        if _needs_video_transcode(str(path), mtime)
+        else ["-c:v", "copy"]
+    )
     return [
         _bin("ffmpeg"),
         "-hide_banner",
@@ -88,8 +163,7 @@ def _transcode_command(path: Path) -> list[str]:
         "0:v:0",
         "-map",
         "0:a:0",
-        "-c:v",
-        "copy",
+        *video_args,
         "-c:a",
         "aac",
         "-b:a",
@@ -120,9 +194,9 @@ async def _transcode_stream(path: Path) -> AsyncIterator[bytes]:
 
 
 def stream_video(path: Path) -> FileResponse | StreamingResponse:
-    """Serve a video, transcoding unsupported audio (AC3/EAC3) to AAC on the fly.
+    """Serve a video, transcoding unsupported audio/video codecs on the fly.
 
-    Files with browser-safe audio keep Starlette's native Range support
+    Files with browser-safe codecs keep Starlette's native Range support
     (seek/resume). Transcoded files stream a fragmented MP4; note that byte
     range seeking does not apply to the live transcode output.
     """
@@ -130,7 +204,7 @@ def stream_video(path: Path) -> FileResponse | StreamingResponse:
         mtime = int(path.stat().st_mtime)
     except OSError:
         mtime = 0
-    if _needs_audio_transcode(str(path), mtime):
+    if _needs_transcode(str(path), mtime):
         return StreamingResponse(
             _transcode_stream(path),
             media_type="video/mp4",
