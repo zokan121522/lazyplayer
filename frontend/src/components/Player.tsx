@@ -1,7 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import Hls from 'hls.js';
-import { formatChapterTime, type Chapter } from '../utils/checkpoints';
+import {
+  formatChapterTime,
+  getActiveChapterIndex,
+  type Chapter,
+} from '../utils/checkpoints';
 
 interface Props {
   title: string;
@@ -25,9 +29,15 @@ export default function Player({
   save,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const activeChapterRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const saveRef = useRef(save);
   saveRef.current = save;
+  const [activeChapter, setActiveChapter] = useState(-1);
+
+  useEffect(() => {
+    activeChapterRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [activeChapter]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -42,6 +52,11 @@ export default function Player({
       if (video.duration === 0) return;
       saveRef.current(Math.floor(video.currentTime), Math.floor(video.duration));
     };
+
+    const syncActiveChapter = () => {
+      setActiveChapter(getActiveChapterIndex(chapters, video.currentTime));
+    };
+    video.addEventListener('timeupdate', syncActiveChapter);
 
     const applyResume = () => {
       if (resumeSec > 0 && !hasResumed && video.duration > 0) {
@@ -110,6 +125,7 @@ export default function Player({
       cancelled = true;
       window.clearInterval(interval);
       window.removeEventListener('beforeunload', onUnload);
+      video.removeEventListener('timeupdate', syncActiveChapter);
       hls?.destroy();
       doSave();
     };
@@ -135,8 +151,13 @@ export default function Player({
             {chapters.map((chapter, index) => (
               <button
                 key={`${chapter.time}-${index}`}
+                ref={activeChapter === index ? activeChapterRef : undefined}
                 type="button"
-                className="player__chapter"
+                className={
+                  activeChapter === index
+                    ? 'player__chapter player__chapter--active'
+                    : 'player__chapter'
+                }
                 onClick={() => {
                   const video = videoRef.current;
                   if (video) video.currentTime = chapter.time;

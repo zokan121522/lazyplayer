@@ -36,3 +36,23 @@ export function formatChapterTime(totalSec: number): string {
   const ss = String(s).padStart(2, '0');
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
+
+/**
+ * Index of the chapter active at `currentTime`, or -1 when no chapter
+ * applies yet (before the first checkpoint) or when the list is empty.
+ * Chapters are assumed to be sorted ascending by `time`.
+ */
+export function getActiveChapterIndex(
+  chapters: Chapter[],
+  currentTime: number,
+): number {
+  let active = -1;
+  for (let i = 0; i < chapters.length; i += 1) {
+    if (chapters[i].time <= currentTime) {
+      active = i;
+    } else {
+      break;
+    }
+  }
+  return active;
+}

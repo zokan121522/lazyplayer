@@ -1848,3 +1848,20 @@ img {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.player__chapter--active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.player__chapter--active:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.player__chapter--active .player__chapter-time {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--accent);
+}
