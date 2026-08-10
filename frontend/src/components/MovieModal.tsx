@@ -119,6 +119,12 @@ export default function MovieModal({ movie, onClose }: Props) {
             {movie.overview || 'No overview available for this title yet.'}
           </p>
           {error && <p className="modal__error">{error}</p>}
+          {movieState.conversion_status === 'failed' &&
+            movieState.conversion_error && (
+              <p className="modal__error modal__error--muted">
+                {movieState.conversion_error}
+              </p>
+            )}
           <div className="modal__actions">
             <Link to={`/watch/${movie.id}`} className="btn btn--play">
               <span className="btn__icon">▶</span> Play

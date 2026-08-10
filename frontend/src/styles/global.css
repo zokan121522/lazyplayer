@@ -1010,6 +1010,13 @@ img {
   margin-top: 0.5rem;
 }
 
+.modal__error--muted {
+  color: #ffa940;
+  font-size: 0.8rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-word;
+}
+
 .modal__confirm {
   display: flex;
   align-items: center;

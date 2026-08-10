@@ -106,6 +106,11 @@ def _convert_command(source: Path, out_path: Path) -> list[str]:
         _AUDIO_BITRATE,
         "-movflags",
         "+faststart",
+        # The output lands at ``<name>.mp4.part`` for atomic replace; ffmpeg
+        # infers the container from the extension, so force MP4 explicitly or
+        # it aborts with "Unable to choose an output format".
+        "-f",
+        "mp4",
         str(out_path),
     ]
 

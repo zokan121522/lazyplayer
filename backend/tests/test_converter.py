@@ -88,6 +88,20 @@ def test_convert_command_transcodes_legacy_video(
     assert cmd[cmd.index("-c:v") + 1] == "libx264"
 
 
+def test_convert_command_forces_mp4_muxer(
+    movie_db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ffmpeg must not guess the container from the ``.mp4.part`` extension."""
+    _, _, source = movie_db
+    monkeypatch.setattr(converter, "_needs_video_transcode", lambda *_: False)
+    out = source.with_suffix(".mp4.part")
+    cmd = converter._convert_command(source, out)
+    assert "-f" in cmd
+    assert cmd[cmd.index("-f") + 1] == "mp4"
+    # The forced muxer must appear before the output path.
+    assert cmd.index("-f") < cmd.index(str(out))
+
+
 def test_enqueue_is_idempotent_while_queued(movie_db) -> None:
     factory, movie_id, _ = movie_db
     assert converter.enqueue_conversion(movie_id) is True

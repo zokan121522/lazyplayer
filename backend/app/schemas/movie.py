@@ -45,6 +45,8 @@ class MovieOut(BaseModel):
     convertible: bool = False
     #: Background MP4 conversion state: idle/queued/running/done/failed.
     conversion_status: str = "idle"
+    #: Last conversion failure message (None when no error or not failed).
+    conversion_error: str | None = None
     created_at: datetime
 
 
@@ -91,5 +93,6 @@ def movie_payload(
         "format": container,
         "convertible": converter.needs_conversion(source),
         "conversion_status": converter.conversion_status(movie.id),
+        "conversion_error": converter.conversion_error(movie.id),
         "created_at": movie.created_at,
     }

@@ -41,6 +41,8 @@ export interface Movie {
   convertible: boolean;
   /** Background MP4 conversion state: idle/queued/running/done/failed. */
   conversion_status: ConversionStatus;
+  /** Last conversion failure message (null when no error or not failed). */
+  conversion_error: string | null;
   created_at: string;
 }
 
