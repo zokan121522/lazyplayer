@@ -16,6 +16,8 @@ export default function MovieCard({ movie }: Props) {
           backgroundImage: `linear-gradient(150deg, hsl(${hue} 42% 20%) 0%, hsl(${hue} 55% 10%) 80%)`,
         }
       : undefined;
+  const format = movie.format?.toUpperCase();
+  const formatTone = movie.convertible ? 'movie-card__format--convert' : 'movie-card__format--ready';
 
   return (
     <Link to={`/movies/${movie.id}`} className="movie-card">
@@ -28,6 +30,7 @@ export default function MovieCard({ movie }: Props) {
           kind="movie"
           className="movie-card__favorite"
         />
+        {format && <span className={`movie-card__format ${formatTone}`}>{format}</span>}
         {movie.progress_percent > 0 && (
           <div className="movie-card__progress">
             <div

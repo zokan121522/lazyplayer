@@ -15,8 +15,21 @@ interface Props {
   onClose: () => void;
 }
 
+const CONVERT_LABEL: Record<Movie['conversion_status'], string> = {
+  idle: 'Convertir a MP4',
+  queued: 'En cola…',
+  running: 'Convirtiendo…',
+  done: 'Convertido',
+  failed: 'Reintentar conversión',
+};
+
+const POLL_MS = 2000;
+
 export default function MovieModal({ movie, onClose }: Props) {
+  const [movieState, setMovieState] = useState(movie);
   const [showTrailer, setShowTrailer] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -26,6 +39,36 @@ export default function MovieModal({ movie, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // Poll while the background conversion is queued/running so the badge,
+  // playability and final format stay in sync once the worker finishes.
+  const busy =
+    movieState.conversion_status === 'queued' ||
+    movieState.conversion_status === 'running';
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setInterval(async () => {
+      try {
+        setMovieState(await api.getMovie(movieState.id));
+      } catch {
+        // Transient network hiccup — the next tick retries.
+      }
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [busy, movieState.id]);
+
+  async function handleConvert() {
+    setError(null);
+    try {
+      await api.convertMovie(movieState.id);
+      setConfirming(false);
+      // Refresh immediately so the queued/running state renders, then the
+      // interval above keeps polling until the conversion settles.
+      setMovieState(await api.getMovie(movieState.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Conversion failed');
+    }
+  }
+
   const hue = placeholderHue(movie.id);
   const art = movie.backdrop_url ?? movie.poster_url;
   const hero = art
@@ -33,6 +76,8 @@ export default function MovieModal({ movie, onClose }: Props) {
     : {
         backgroundImage: `linear-gradient(150deg, hsl(${hue} 42% 20%) 0%, hsl(${hue} 55% 10%) 80%)`,
       };
+  const format = movieState.format?.toUpperCase();
+  const formatTone = movieState.convertible ? 'badge--convert' : 'badge--ready';
 
   return (
     <div className="modal" role="dialog" aria-modal="true" onClick={onClose}>
@@ -68,10 +113,12 @@ export default function MovieModal({ movie, onClose }: Props) {
             {movie.genres.length > 0 && (
               <span>{movie.genres.join(' · ')}</span>
             )}
+            {format && <span className={`badge ${formatTone}`}>{format}</span>}
           </p>
           <p className="modal__overview">
             {movie.overview || 'No overview available for this title yet.'}
           </p>
+          {error && <p className="modal__error">{error}</p>}
           <div className="modal__actions">
             <Link to={`/watch/${movie.id}`} className="btn btn--play">
               <span className="btn__icon">▶</span> Play
@@ -89,6 +136,39 @@ export default function MovieModal({ movie, onClose }: Props) {
               >
                 <span className="btn__icon">▷</span> Trailer
               </button>
+            )}
+            {movieState.convertible && !confirming && (
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={busy || movieState.conversion_status === 'done'}
+                onClick={() => setConfirming(true)}
+              >
+                <span className="btn__icon">⇄</span>{' '}
+                {CONVERT_LABEL[movieState.conversion_status]}
+              </button>
+            )}
+            {movieState.convertible && confirming && (
+              <div className="modal__confirm">
+                <span className="modal__confirm-text">
+                  Se eliminará el archivo original al terminar.
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={busy}
+                  onClick={handleConvert}
+                >
+                  Convertir
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => setConfirming(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
             )}
           </div>
         </div>

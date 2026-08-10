@@ -2,6 +2,7 @@ import type {
   AnalysisResult,
   AuthResponse,
   CastHost,
+  ConversionStatus,
   DownloadCategory,
   Episode,
   FavoritesResponse,
@@ -96,6 +97,13 @@ export const api = {
   listMovies: () => request<Movie[]>('/api/movies'),
   continueWatching: () => request<Movie[]>('/api/movies/continue-watching'),
   getMovie: (id: number) => request<Movie>(`/api/movies/${id}`),
+  /** Enqueue a background MP4 conversion. Destructive: the original is deleted. */
+  convertMovie: (id: number) =>
+    request<{
+      movie_id: number;
+      queued: boolean;
+      status: ConversionStatus;
+    }>(`/api/movies/${id}/convert`, { method: 'POST' }),
   saveProgress: (id: number, progressSec: number, durationSec?: number) =>
     request<Movie>(`/api/movies/${id}/progress`, {
       method: 'POST',

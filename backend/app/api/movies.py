@@ -13,6 +13,7 @@ from app.core.streaming import stream_video
 from app.repositories import favorites as fav_repo
 from app.repositories import movies as repo
 from app.schemas.movie import MovieOut, ProgressUpdate, movie_payload
+from app.services import converter
 
 router = APIRouter(prefix="/movies", tags=["movies"])
 
@@ -135,6 +136,29 @@ def stream_movie_hls_segment(
     if seg is None or not seg.is_file():
         raise HTTPException(status_code=404, detail="Segment not found")
     return FileResponse(seg, media_type="video/mp4")
+
+
+@router.post("/{movie_id}/convert")
+def convert_movie(movie_id: int, db: DbSession, user: CurrentUser) -> dict:
+    """Convert a movie to MP4 in the background.
+
+    Destructive: the original file is deleted on success. The client must
+    confirm before calling this endpoint.
+    """
+    movie = repo.get_by_id(db, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="Movie not found")
+    path = Path(movie.file_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Media file missing")
+    if not converter.needs_conversion(path):
+        raise HTTPException(status_code=400, detail="Movie is already MP4")
+    queued = converter.enqueue_conversion(movie_id)
+    return {
+        "movie_id": movie_id,
+        "queued": queued,
+        "status": converter.conversion_status(movie_id),
+    }
 
 
 @router.post("/{movie_id}/progress", response_model=MovieOut)

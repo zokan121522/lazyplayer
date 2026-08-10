@@ -823,6 +823,33 @@ img {
   z-index: 4;
 }
 
+.movie-card__format {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 4;
+  padding: 0.15rem 0.45rem;
+  border-radius: 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.5;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(2px);
+}
+
+.movie-card__format--ready {
+  color: #b5f5c6;
+  border-color: rgba(82, 196, 26, 0.6);
+}
+
+.movie-card__format--convert {
+  color: #ffe1a8;
+  border-color: rgba(255, 168, 0, 0.65);
+}
+
 .series-card__favorite {
   position: absolute;
   top: 0.5rem;
@@ -953,6 +980,49 @@ img {
   display: flex;
   gap: 0.75rem;
   margin-top: 0.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.5;
+  color: #fff;
+  background: rgba(109, 109, 110, 0.55);
+}
+
+.badge--ready {
+  background: rgba(82, 196, 26, 0.85);
+}
+
+.badge--convert {
+  background: rgba(255, 168, 0, 0.85);
+}
+
+.modal__error {
+  color: #ff7875;
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.modal__confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(255, 168, 0, 0.45);
+  border-radius: 4px;
+  background: rgba(255, 168, 0, 0.08);
+}
+
+.modal__confirm-text {
+  font-size: 0.85rem;
+  color: var(--text);
 }
 
 /* ─── Trailer modal ─── */

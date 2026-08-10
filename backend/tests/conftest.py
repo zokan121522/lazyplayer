@@ -23,6 +23,8 @@ def _no_background_worker(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main, "stop_worker", lambda: None)
     monkeypatch.setattr(main, "start_youtube_worker", lambda: None)
     monkeypatch.setattr(main, "stop_youtube_worker", lambda: None)
+    monkeypatch.setattr(main, "start_conversion_worker", lambda: None)
+    monkeypatch.setattr(main, "stop_conversion_worker", lambda: None)
 
 
 @pytest.fixture()

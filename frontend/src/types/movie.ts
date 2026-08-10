@@ -6,6 +6,14 @@ export type TrailerStatus =
   | 'ready'
   | 'failed';
 
+/** Background MP4 conversion lifecycle, mirrored from the backend (services/converter.py). */
+export type ConversionStatus =
+  | 'idle'
+  | 'queued'
+  | 'running'
+  | 'done'
+  | 'failed';
+
 export interface Movie {
   id: number;
   tmdb_id: number | null;
@@ -27,6 +35,12 @@ export interface Movie {
   streamable_direct: boolean;
   /** True when the cached HLS playlist exists → play via hls.js (seekable). */
   hls_ready: boolean;
+  /** Container extension (mp4, mkv, avi, …) shown as a badge in the UI. */
+  format: string;
+  /** True when the file can be converted to a browser-safe MP4. */
+  convertible: boolean;
+  /** Background MP4 conversion state: idle/queued/running/done/failed. */
+  conversion_status: ConversionStatus;
   created_at: string;
 }
 

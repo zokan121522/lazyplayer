@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
 from app.core import hls
 from app.models.movie import Movie
-from app.services import artwork
+from app.services import artwork, converter
 
 
 class MovieOut(BaseModel):
@@ -38,6 +39,12 @@ class MovieOut(BaseModel):
     #: True when the cached HLS playlist exists for this file, so the client
     #: can switch to HLS (seekable) instead of the live transcode stream.
     hls_ready: bool = False
+    #: Container extension (mp4, mkv, avi, …) shown as a badge in the UI.
+    format: str = "unknown"
+    #: True when the file can be converted to a browser-safe MP4.
+    convertible: bool = False
+    #: Background MP4 conversion state: idle/queued/running/done/failed.
+    conversion_status: str = "idle"
     created_at: datetime
 
 
@@ -56,6 +63,8 @@ def movie_payload(
     if movie.duration_sec:
         percent = round(min(progress_sec / movie.duration_sec * 100, 100.0), 1)
     streamable_direct, hls_ready = hls.playback_flags(movie.file_path)
+    source = Path(movie.file_path)
+    container = source.suffix.lower().lstrip(".") or "unknown"
     return {
         "id": movie.id,
         "tmdb_id": movie.tmdb_id,
@@ -79,5 +88,8 @@ def movie_payload(
         "is_favorite": is_favorite,
         "streamable_direct": streamable_direct,
         "hls_ready": hls_ready,
+        "format": container,
+        "convertible": converter.needs_conversion(source),
+        "conversion_status": converter.conversion_status(movie.id),
         "created_at": movie.created_at,
     }
