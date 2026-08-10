@@ -144,6 +144,20 @@ def _needs_transcode(path: str, mtime: int) -> bool:
     return _needs_audio_transcode(path, mtime) or _needs_video_transcode(path, mtime)
 
 
+def needs_transcode_for(path: Path) -> bool:
+    """True when the browser cannot decode this file natively.
+
+    Used by catalog payloads to expose ``streamable_direct`` (and by the HLS
+    warm-up worker to pick which files deserve a cache). Conservative on
+    failure: if the file cannot be probed/stat'ed, assume transcode is needed.
+    """
+    try:
+        mtime = int(path.stat().st_mtime)
+    except OSError:
+        return True
+    return _needs_transcode(str(path), mtime)
+
+
 def _transcode_command(path: Path) -> list[str]:
     """ffmpeg args: re-encode video to H.264 only when required, always AAC audio."""
     mtime = int(path.stat().st_mtime)

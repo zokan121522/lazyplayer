@@ -25,11 +25,24 @@ interface Props {
   resumeSec?: number;
   chapters?: Chapter[];
   save: (currentTime: number, duration: number) => void;
+  /** True when the browser decodes the file natively → stream direct, no HLS. */
+  directOnly?: boolean;
+  /** True when the cached HLS playlist is ready → seekable HLS playback. */
+  hlsReady?: boolean;
 }
 
 const SAVE_INTERVAL_MS = 5000;
-const HLS_RETRY_MS = 3000;
-const HLS_MAX_RETRIES = 8;
+
+// Generous hls.js buffer so playback never stalls on slow local delivery:
+// ~60s of forward media (up to 300s / 150MB), tolerant to segment holes.
+const HLS_CONFIG = {
+  maxBufferLength: 60,
+  maxMaxBufferLength: 300,
+  maxBufferSize: 150 * 1024 * 1024,
+  maxBufferHole: 2,
+  backBufferLength: 90,
+  enableWorker: true,
+};
 
 export default function Player({
   title,
@@ -38,6 +51,8 @@ export default function Player({
   resumeSec = 0,
   chapters = [],
   save,
+  directOnly = false,
+  hlsReady = false,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const activeChapterRef = useRef<HTMLButtonElement>(null);
@@ -102,9 +117,7 @@ export default function Player({
     const video = videoRef.current;
     if (!video) return;
 
-    let cancelled = false;
     let hls: Hls | null = null;
-    let attempts = 0;
     let hasResumed = false;
 
     const doSave = () => {
@@ -143,7 +156,7 @@ export default function Player({
 
     const attachHls = (url: string) => {
       if (Hls.isSupported()) {
-        hls = new Hls();
+        hls = new Hls(HLS_CONFIG);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           applyResume();
           void video.play().catch(() => undefined);
@@ -160,43 +173,31 @@ export default function Player({
       }
     };
 
-    const tryHls = () => {
-      if (cancelled || !hlsSrc) {
-        playDirect();
-        return;
-      }
-      fetch(hlsSrc, { method: 'HEAD' })
-        .then((resp) => {
-          if (cancelled) return;
-          if (resp.ok) {
-            attachHls(hlsSrc!);
-          } else if (resp.status === 503 && attempts < HLS_MAX_RETRIES) {
-            attempts += 1;
-            setTimeout(tryHls, HLS_RETRY_MS);
-          } else {
-            playDirect();
-          }
-        })
-        .catch(() => {
-          if (!cancelled) playDirect();
-        });
-    };
-
-    tryHls();
+    // Signal-driven source selection (issue #10): never block on HLS retries.
+    // 1. directOnly → native playback (Range), like YouTube downloads, no HLS.
+    // 2. hlsReady → cached HLS playlist exists → seekable hls.js playback.
+    // 3. otherwise → stream direct as a graceful fallback while the warm-up
+    //    worker generates the cache in the background.
+    if (directOnly) {
+      playDirect();
+    } else if (hlsReady && hlsSrc) {
+      attachHls(hlsSrc);
+    } else {
+      playDirect();
+    }
 
     const interval = window.setInterval(doSave, SAVE_INTERVAL_MS);
     const onUnload = () => doSave();
     window.addEventListener('beforeunload', onUnload);
 
     return () => {
-      cancelled = true;
       window.clearInterval(interval);
       window.removeEventListener('beforeunload', onUnload);
       video.removeEventListener('timeupdate', syncActiveChapter);
       hls?.destroy();
       doSave();
     };
-  }, [src, hlsSrc, resumeSec]);
+  }, [src, hlsSrc, resumeSec, directOnly, hlsReady]);
 
   const handleCastClick = async () => {
     const video = videoRef.current;

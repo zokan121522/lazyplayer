@@ -8,12 +8,11 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentUser, DbSession
 from app.repositories import favorites as fav_repo
-from app.repositories import movies as movies_repo
 from app.repositories import search as search_repo
 from app.repositories import series as series_repo
-from app.schemas.movie import MovieOut, movie_payload
+from app.schemas.movie import movie_payload
 from app.schemas.search import SearchOut
-from app.schemas.series import SeriesOut, series_payload
+from app.schemas.series import series_payload
 
 router = APIRouter(prefix="/search", tags=["search"])
 

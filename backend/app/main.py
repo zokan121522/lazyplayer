@@ -18,6 +18,7 @@ from app.api.trailers import router_movies as trailers_movies_router
 from app.api.trailers import router_series as trailers_series_router
 from app.api.youtube import router as youtube_router
 from app.core.config import get_settings
+from app.core.hls import start_warmup_worker, stop_warmup_worker
 from app.services.downloader import start_worker, stop_worker
 from app.services.youtube_downloader import (
     start_youtube_worker,
@@ -30,11 +31,13 @@ async def lifespan(app: FastAPI):
     # Schema is owned by Alembic migrations (run in the Docker entrypoint).
     start_worker()
     start_youtube_worker()
+    start_warmup_worker()
     try:
         yield
     finally:
         stop_worker()
         stop_youtube_worker()
+        stop_warmup_worker()
 
 
 settings = get_settings()

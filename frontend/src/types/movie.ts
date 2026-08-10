@@ -23,6 +23,10 @@ export interface Movie {
   progress_sec: number;
   progress_percent: number;
   is_favorite: boolean;
+  /** True when the browser can decode the file natively → play direct (like downloads). */
+  streamable_direct: boolean;
+  /** True when the cached HLS playlist exists → play via hls.js (seekable). */
+  hls_ready: boolean;
   created_at: string;
 }
 
@@ -128,6 +132,9 @@ export interface Episode {
   duration_sec: number | null;
   progress_sec: number;
   progress_percent: number;
+  /** Same playback hints as movies: direct when natively decodable, HLS when cached. */
+  streamable_direct: boolean;
+  hls_ready: boolean;
 }
 
 export interface Season {

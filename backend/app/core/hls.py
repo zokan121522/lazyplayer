@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -23,7 +24,12 @@ import threading
 from pathlib import Path
 
 from app.core.config import get_settings
-from app.core.streaming import _AUDIO_BITRATE, _bin, _needs_video_transcode
+from app.core.streaming import (
+    _AUDIO_BITRATE,
+    _bin,
+    _needs_video_transcode,
+    needs_transcode_for,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +42,7 @@ _PLAIN_SEGMENT_RE = re.compile(r"^seg_\d{5}\.m4s$")
 _MAP_URI_RE = re.compile(r'^(#EXT-X-MAP:URI=")([^"]+)(")$')
 
 #: Segment length in seconds; the seek granularity the player can jump to.
-_SEGMENT_SECONDS = "6"
+_SEGMENT_SECONDS = "10"
 
 _LOCK = threading.Lock()
 _GENERATING: set[str] = set()
@@ -176,6 +182,20 @@ def is_segment_name(name: str) -> bool:
     return bool(_SEGMENT_NAME_RE.match(name))
 
 
+def playback_flags(file_path: str | Path | None) -> tuple[bool, bool]:
+    """(streamable_direct, hls_ready) for a media file, safe on missing files.
+
+    ``streamable_direct`` means the browser decodes the file natively, so the
+    client should stream it direct (like downloads) instead of via HLS.
+    ``hls_ready`` means the cached HLS playlist exists, so the client can use
+    seekable HLS playback instead of the live transcode stream.
+    """
+    path = Path(file_path) if file_path else None
+    if path is None or not path.is_file():
+        return True, False
+    return not needs_transcode_for(path), manifest_is_ready(path)
+
+
 def segment_path(source: Path, name: str) -> Path | None:
     """Resolve a requested segment name inside the cache dir (safe only)."""
     if not is_segment_name(name):
@@ -208,3 +228,63 @@ def render_manifest(manifest: Path, segment_base: str, token: str | None) -> str
             continue
         out.append(line)
     return "\n".join(out) + "\n"
+
+
+# --- Background HLS warm-up worker -----------------------------------------
+#
+# The library scan enqueues every media file that needs transcoding; a single
+# daemon thread (one ffmpeg at a time, so the host CPU is never saturated)
+# converts them to the cached HLS playlist in the background. First playback
+# of a title falls back to the live transcode stream; subsequent ones serve
+# static segments (seekable, generous buffer).
+
+_warmup_queue: queue.Queue[Path | None] = queue.Queue()
+_warmup_thread: threading.Thread | None = None
+
+
+def enqueue_warmup(source: Path) -> bool:
+    """Queue ``source`` for HLS cache generation (skips ready/in-flight files).
+
+    Only files the browser cannot decode natively are queued: browser-safe
+    files play direct and never need a cache. Returns True when queued.
+    """
+    if not source.is_file() or manifest_is_ready(source):
+        return False
+    if not needs_transcode_for(source):
+        return False
+    key = str(source)
+    with _LOCK:
+        if key in _GENERATING:
+            return False
+        _GENERATING.add(key)
+    _warmup_queue.put(source)
+    return True
+
+
+def _warmup_loop() -> None:
+    """Drain the warm-up queue forever; None is the shutdown sentinel."""
+    while True:
+        source = _warmup_queue.get()
+        if source is None:
+            return
+        try:
+            _generate(source)
+        finally:
+            _warmup_queue.task_done()
+
+
+def start_warmup_worker() -> threading.Thread:
+    """Start the background HLS warm-up worker (idempotent)."""
+    global _warmup_thread
+    if _warmup_thread is not None and _warmup_thread.is_alive():
+        return _warmup_thread
+    _warmup_thread = threading.Thread(
+        target=_warmup_loop, daemon=True, name="hls-warmup"
+    )
+    _warmup_thread.start()
+    return _warmup_thread
+
+
+def stop_warmup_worker() -> None:
+    """Signal the warm-up worker to stop after draining pending work."""
+    _warmup_queue.put(None)

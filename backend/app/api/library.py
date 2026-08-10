@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.api.deps import CurrentUser, DbSession
+from app.core import hls
 from app.core.config import get_settings
 from app.repositories import settings as repo_settings
 from app.services import analysis, metadata, scanner
@@ -27,6 +28,7 @@ async def _scan_all(db: DbSession) -> dict:
     series_count, episodes_created, episodes_updated, removed = (
         await metadata.scan_and_enrich_series(db, series_entries)
     )
+    hls_warmup = _enqueue_hls_warmup(movie_paths, series_entries)
     return {
         "scanned": len(movie_paths),
         "created": created,
@@ -35,7 +37,18 @@ async def _scan_all(db: DbSession) -> dict:
         "episodes_created": episodes_created,
         "episodes_updated": episodes_updated,
         "series_removed": removed,
+        "hls_warmup_queued": hls_warmup,
     }
+
+
+def _enqueue_hls_warmup(
+    movie_paths: list[Path], series_entries: list[dict]
+) -> int:
+    """Queue HLS cache generation for catalog files that need transcoding."""
+    sources = list(movie_paths)
+    for entry in series_entries:
+        sources.extend(ep["path"] for ep in entry.get("episodes", []))
+    return sum(1 for path in sources if hls.enqueue_warmup(path))
 
 
 @router.post("/scan")

@@ -13,7 +13,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from sqlalchemy.orm import Session
 from yt_dlp import YoutubeDL
 
 from app.core.config import get_settings

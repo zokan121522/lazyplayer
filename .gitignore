@@ -23,6 +23,9 @@ dist/
 postgres_data/
 pgdata/
 
+# --- Backups de la BD ---
+/backups/
+
 # --- macOS ---
 .DS_Store
 

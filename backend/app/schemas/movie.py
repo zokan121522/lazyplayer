@@ -6,6 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from app.core import hls
 from app.models.movie import Movie
 from app.services import artwork
 
@@ -31,6 +32,12 @@ class MovieOut(BaseModel):
     progress_sec: int
     progress_percent: float
     is_favorite: bool = False
+    #: True when the file plays natively in the browser (no transcode): the
+    #: client streams it direct (like downloads) instead of via HLS.
+    streamable_direct: bool = True
+    #: True when the cached HLS playlist exists for this file, so the client
+    #: can switch to HLS (seekable) instead of the live transcode stream.
+    hls_ready: bool = False
     created_at: datetime
 
 
@@ -48,6 +55,7 @@ def movie_payload(
     percent = 0.0
     if movie.duration_sec:
         percent = round(min(progress_sec / movie.duration_sec * 100, 100.0), 1)
+    streamable_direct, hls_ready = hls.playback_flags(movie.file_path)
     return {
         "id": movie.id,
         "tmdb_id": movie.tmdb_id,
@@ -69,5 +77,7 @@ def movie_payload(
         "progress_sec": progress_sec,
         "progress_percent": percent,
         "is_favorite": is_favorite,
+        "streamable_direct": streamable_direct,
+        "hls_ready": hls_ready,
         "created_at": movie.created_at,
     }

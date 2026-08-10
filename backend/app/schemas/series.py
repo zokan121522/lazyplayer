@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict
 
+from app.core import hls
 from app.models.series import Episode, Series
 from app.services import artwork
 
@@ -21,6 +22,10 @@ class EpisodeOut(BaseModel):
     duration_sec: int | None
     progress_sec: int = 0
     progress_percent: float = 0.0
+    #: Same playback hints as movies: direct when natively decodable, HLS
+    #: when the cached playlist is ready.
+    streamable_direct: bool = True
+    hls_ready: bool = False
 
 
 class ContinueEpisodeOut(BaseModel):
@@ -79,6 +84,7 @@ def episode_payload(episode: Episode, progress_sec: int = 0) -> dict:
     percent = 0.0
     if episode.duration_sec:
         percent = round(min(progress_sec / episode.duration_sec * 100, 100.0), 1)
+    streamable_direct, hls_ready = hls.playback_flags(episode.file_path)
     return {
         "id": episode.id,
         "series_id": episode.series_id,
@@ -88,6 +94,8 @@ def episode_payload(episode: Episode, progress_sec: int = 0) -> dict:
         "duration_sec": episode.duration_sec,
         "progress_sec": progress_sec,
         "progress_percent": percent,
+        "streamable_direct": streamable_direct,
+        "hls_ready": hls_ready,
     }
 
 

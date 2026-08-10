@@ -28,6 +28,8 @@ export default function Watch() {
       title={movie.title}
       src={api.streamUrl(movie.id)}
       hlsSrc={api.streamHlsUrl(movie.id)}
+      directOnly={movie.streamable_direct}
+      hlsReady={movie.hls_ready}
       resumeSec={!finished ? movie.progress_sec : 0}
       save={(currentTime, duration) =>
         void api.saveProgress(movie.id, currentTime, duration)
