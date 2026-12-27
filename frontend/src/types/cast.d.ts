@@ -65,6 +65,8 @@ declare global {
         contentId: string;
         contentType: string;
         metadata: object | null;
+        hlsSegmentFormat?: string;
+        hlsVideoSegmentFormat?: string;
         constructor(contentId: string, contentType: string);
       }
 

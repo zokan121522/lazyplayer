@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import httpx
 
 _GENRE_IDS: dict[int, str] = {
@@ -24,6 +26,15 @@ _GENRE_IDS: dict[int, str] = {
     53: "Suspense",
     10752: "Bélica",
     37: "Western",
+    # TV only
+    10759: "Acción y aventura",
+    10762: "Infantil",
+    10763: "Noticias",
+    10764: "Reality",
+    10765: "Ciencia ficción y fantasía",
+    10766: "Telenovela",
+    10767: "Entrevistas",
+    10768: "Guerra y política",
 }
 
 
@@ -51,6 +62,11 @@ class TMDbClient:
         if year:
             params["year"] = year
         results = await self._get("/search/movie", params)
+        # Release names often carry a wrong year. A future one is part of the
+        # title ("Blade Runner 2049"), and dropping it would pick another film.
+        if not results and year and year <= date.today().year + 1:
+            del params["year"]
+            results = await self._get("/search/movie", params)
         if not results:
             return None
         return self._serialize(results[0])
@@ -61,6 +77,9 @@ class TMDbClient:
         if year:
             params["first_air_date_year"] = year
         results = await self._get("/search/tv", params)
+        if not results and year:
+            del params["first_air_date_year"]
+            results = await self._get("/search/tv", params)
         if not results:
             return None
         return self._serialize(results[0])
@@ -80,12 +99,12 @@ class TMDbClient:
 
     async def _trailer_url(self, path: str) -> str | None:
         """Fetch videos for a media id and return the first YouTube trailer."""
-        videos = await self._get(path, {"language": "es-ES"})
-        for video in videos:
-            if video.get("site") == "YouTube" and video.get("type") == "Trailer":
-                key = video.get("key")
-                if key:
-                    return f"https://www.youtube.com/watch?v={key}"
+        for params in ({"language": "es-ES"}, {}):  # Spanish first, then original
+            for video in await self._get(path, params):
+                if video.get("site") == "YouTube" and video.get("type") == "Trailer":
+                    key = video.get("key")
+                    if key:
+                        return f"https://www.youtube.com/watch?v={key}"
         return None
 
     async def _get(self, path: str, params: dict | None = None) -> dict | list:
@@ -109,7 +128,7 @@ class TMDbClient:
             "title": raw.get("title") or raw.get("name"),
             "original_title": raw.get("original_title"),
             "overview": raw.get("overview"),
-            "year": _extract_year(raw.get("release_date")),
+            "year": _extract_year(raw.get("release_date") or raw.get("first_air_date")),
             "poster_url": _image_url(raw.get("poster_path")),
             "backdrop_url": _image_url(raw.get("backdrop_path")),
             "genres": _genres(raw),

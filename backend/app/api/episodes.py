@@ -7,7 +7,9 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
+from app.api import library
 from app.api.deps import CurrentUser, DbSession, StreamUser
+from app.services import deletion
 from app.core import hls
 from app.core.streaming import stream_video
 from app.repositories import series as repo
@@ -22,6 +24,31 @@ def _episode_or_404(db: DbSession, episode_id: int):
     if episode is None:
         raise HTTPException(status_code=404, detail="Episode not found")
     return episode
+
+
+def _or_http(action, *args):
+    try:
+        return action(*args)
+    except deletion.DeletionError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
+@router.get("/{episode_id}/deletion")
+def deletion_preview(episode_id: int, db: DbSession, user: CurrentUser) -> dict:
+    """What deleting this episode would free."""
+    return _or_http(deletion.episode_sizes, db, [_episode_or_404(db, episode_id)])
+
+
+@router.delete("/{episode_id}", status_code=204)
+async def delete_episode(episode_id: int, db: DbSession, user: CurrentUser) -> Response:
+    """Delete one episode for good. There is no undo."""
+    if library._scan_lock.locked():
+        raise HTTPException(status_code=409, detail="Hay un escaneo en marcha: prueba después")
+    async with library._scan_lock:
+        episode = _episode_or_404(db, episode_id)
+        series = repo.get_series_by_id(db, episode.series_id)
+        _or_http(deletion.delete_episodes, db, series, [episode])
+    return Response(status_code=204)
 
 
 @router.get("/{episode_id}", response_model=EpisodeOut)

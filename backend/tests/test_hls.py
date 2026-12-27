@@ -140,6 +140,8 @@ def test_hls_command_uses_vod_fmp4_playlist(tmp_path: Path) -> None:
     assert "-hls_playlist_type" in cmd and "vod" in cmd
     assert "-hls_segment_type" in cmd and "fmp4" in cmd
     assert "-c:a" in cmd and "aac" in cmd
+    # Downmixed to stereo — AAC 5.1 plays silent in Safari/iPad.
+    assert "-ac" in cmd and "2" in cmd
     assert str(out_dir / "index.m3u8") in cmd
 
 
@@ -204,6 +206,7 @@ def test_generate_publishes_atomically_when_successful(
     source = _fake_source(tmp_path)
     # The fake subprocess below must not be hit by the codec probe.
     monkeypatch.setattr(hls, "_needs_video_transcode", lambda _p, _m: False)
+    monkeypatch.setattr(hls, "preferred_audio", lambda _p: 0)
 
     def _fake_run(cmd: list[str], **_: object) -> object:
         out_dir = Path(cmd[-2]).parent

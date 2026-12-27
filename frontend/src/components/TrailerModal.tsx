@@ -44,14 +44,14 @@ export default function TrailerModal({
         className="modal__panel modal__panel--trailer"
         onClick={(event) => event.stopPropagation()}
       >
-        <button className="modal__close" onClick={onClose} aria-label="Close">
+        <button className="modal__close" onClick={onClose} aria-label="Cerrar">
           ✕
         </button>
         {playLocal ? (
           <video
             className="trailer-frame"
             src={localUrl}
-            title={`${title} — trailer`}
+            title={`${title} — tráiler`}
             controls
             autoPlay
             playsInline
@@ -60,13 +60,13 @@ export default function TrailerModal({
           <iframe
             className="trailer-frame"
             src={embedUrl}
-            title={`${title} — trailer`}
+            title={`${title} — tráiler`}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
           />
         ) : (
           <div className="trailer-frame trailer-frame--missing">
-            <p>Trailer unavailable for this title.</p>
+            <p>No hay tráiler para este título.</p>
           </div>
         )}
       </div>

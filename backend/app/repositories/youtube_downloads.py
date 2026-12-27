@@ -43,6 +43,41 @@ def list_all(db: Session) -> list[YoutubeDownload]:
     return list(db.scalars(stmt))
 
 
+def list_file_paths(db: Session) -> set[str]:
+    """Every non-null file_path already tracked (for import dedup)."""
+    stmt = select(YoutubeDownload.file_path).where(
+        YoutubeDownload.file_path.is_not(None)
+    )
+    return {path for path in db.scalars(stmt) if path}
+
+
+def create_ready_import(
+    db: Session,
+    *,
+    url: str,
+    title: str,
+    file_path: str,
+    duration_sec: int | None,
+) -> YoutubeDownload:
+    """Insert an already-downloaded file as a ready row (no worker)."""
+    row = YoutubeDownload(
+        url=url,
+        title=title,
+        quality="unknown",
+        description=None,
+        thumbnail_url=None,
+        uploader=None,
+        duration_sec=duration_sec,
+        file_path=file_path,
+        status="ready",
+        progress_percent=100,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
 def get_by_id(db: Session, download_id: int) -> YoutubeDownload | None:
     """Fetch a single download by primary key."""
     return db.get(YoutubeDownload, download_id)

@@ -17,7 +17,7 @@ export default function Watch() {
   }, [id]);
 
   if (!movie) {
-    return <p className="player__loading">Loading player…</p>;
+    return <p className="player__loading">Cargando el reproductor…</p>;
   }
 
   const finished =

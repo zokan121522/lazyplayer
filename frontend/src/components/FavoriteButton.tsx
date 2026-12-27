@@ -47,9 +47,9 @@ export default function FavoriteButton({
         className ? ` ${className}` : ''
       }`}
       onClick={(event) => void onToggle(event)}
-      aria-label={active ? 'Remove from favorites' : 'Add to favorites'}
+      aria-label={active ? 'Quitar de favoritos' : 'Añadir a favoritos'}
       aria-pressed={active}
-      title={active ? 'Remove from favorites' : 'Add to favorites'}
+      title={active ? 'Quitar de favoritos' : 'Añadir a favoritos'}
     >
       <span aria-hidden="true">{active ? '♥' : '♡'}</span>
     </button>

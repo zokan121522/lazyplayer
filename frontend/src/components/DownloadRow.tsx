@@ -52,7 +52,7 @@ export default function DownloadRow({
       <div className="row__wrap">
         <button
           className="row__arrow row__arrow--left"
-          aria-label="Scroll left"
+          aria-label="Desplazar a la izquierda"
           onClick={() => scroll(-1)}
         >
           ‹
@@ -72,7 +72,7 @@ export default function DownloadRow({
         </div>
         <button
           className="row__arrow row__arrow--right"
-          aria-label="Scroll right"
+          aria-label="Desplazar a la derecha"
           onClick={() => scroll(1)}
         >
           ›

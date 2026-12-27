@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -542,3 +544,66 @@ def test_delete_download_clears_watch_progress(
 
     db_session.expire_all()
     assert db_session.scalar(stmt) is None
+
+
+def _use_youtube_dir(monkeypatch: pytest.MonkeyPatch, directory) -> None:
+    """Point the import endpoint at a temp dir and stub ffprobe probing."""
+    monkeypatch.setattr(
+        youtube_api,
+        "get_settings",
+        lambda: SimpleNamespace(youtube_dir=str(directory)),
+    )
+    monkeypatch.setattr(youtube_api, "_probe_duration", lambda _path: 1234)
+
+
+def test_import_creates_ready_rows_for_new_files(
+    client: TestClient, auth_headers: dict[str, str], tmp_path, monkeypatch
+) -> None:
+    """New flat video files become ready imported rows."""
+    _use_youtube_dir(monkeypatch, tmp_path)
+    (tmp_path / "9.mp4").write_bytes(b"a")
+    (tmp_path / "10.MKV").write_bytes(b"b")
+    (tmp_path / "notes.txt").write_text("ignore me")
+
+    resp = client.post("/api/youtube/import", headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["imported"] == 2
+    assert body["skipped"] == 0
+
+    by_title = {item["title"]: item for item in body["items"]}
+    assert set(by_title) == {"Vídeo 9", "Vídeo 10"}
+    nine = by_title["Vídeo 9"]
+    assert nine["status"] == "ready"
+    assert nine["progress_percent"] == 100
+    assert nine["quality"] == "unknown"
+    assert nine["duration_sec"] == 1234
+    assert nine["url"] == "reimportado://9.mp4"
+
+
+def test_import_skips_existing_files(
+    client: TestClient, auth_headers: dict[str, str], tmp_path, monkeypatch
+) -> None:
+    """A second import run skips files already tracked in the DB."""
+    _use_youtube_dir(monkeypatch, tmp_path)
+    (tmp_path / "42.mp4").write_bytes(b"x")
+
+    first = client.post("/api/youtube/import", headers=auth_headers).json()
+    assert first["imported"] == 1
+    assert first["skipped"] == 0
+
+    second = client.post("/api/youtube/import", headers=auth_headers).json()
+    assert second["imported"] == 0
+    assert second["skipped"] == 1
+    assert second["items"] == []
+
+
+def test_import_missing_dir_returns_zero(
+    client: TestClient, auth_headers: dict[str, str], tmp_path, monkeypatch
+) -> None:
+    """A non-existent youtube_dir yields an empty result, never a crash."""
+    _use_youtube_dir(monkeypatch, tmp_path / "does-not-exist")
+
+    resp = client.post("/api/youtube/import", headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"imported": 0, "skipped": 0, "items": []}

@@ -15,7 +15,7 @@ class Series(Base):
     __tablename__ = "series"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    tmdb_id: Mapped[int | None] = mapped_column(Integer, unique=True, index=True)
+    tmdb_id: Mapped[int | None] = mapped_column(Integer, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     original_title: Mapped[str | None] = mapped_column(String(255))
     year: Mapped[int | None] = mapped_column(Integer)

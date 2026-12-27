@@ -10,6 +10,7 @@ from app.models.series import Episode, Series
 from app.models.settings import LibrarySettings
 from app.models.user import User
 from app.models.user_progress import UserProgress
+from app.models.web_link import WebLink
 from app.models.youtube_download import YoutubeDownload
 
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "User",
     "UserFavorite",
     "UserProgress",
+    "WebLink",
     "YoutubeDownload",
 ]

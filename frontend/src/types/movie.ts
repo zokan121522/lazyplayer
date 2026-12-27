@@ -37,12 +37,16 @@ export interface Movie {
   hls_ready: boolean;
   /** Container extension (mp4, mkv, avi, …) shown as a badge in the UI. */
   format: string;
+  /** File size in bytes (null when the file is missing). */
+  file_size_bytes: number | null;
   /** True when the file can be converted to a browser-safe MP4. */
   convertible: boolean;
   /** Background MP4 conversion state: idle/queued/running/done/failed. */
   conversion_status: ConversionStatus;
   /** Last conversion failure message (null when no error or not failed). */
   conversion_error: string | null;
+  /** Background conversion progress (0-100, null when not converting). */
+  conversion_progress: number | null;
   created_at: string;
 }
 

@@ -163,7 +163,10 @@ def video_files(root: str | Path) -> list[Path]:
     return [
         p
         for p in sorted(root_path.rglob("*"))
-        if p.is_file() and p.suffix.lower() in VIDEO_EXTENSIONS
+        if p.is_file()
+        and p.suffix.lower() in VIDEO_EXTENSIONS
+        # Downloaded trailers live in _Fichas: they are not movies.
+        and "_Fichas" not in p.relative_to(root_path).parts
     ]
 
 
@@ -252,6 +255,8 @@ def series_structure(root: str | Path) -> list[dict]:
         grouped[show_title]["episodes"].append(ep)
 
     for entry in sorted(root_path.iterdir()):
+        if entry.name == "_Fichas":
+            continue
         if entry.is_dir():
             # Layout 1: is this folder a single episode (Cap.XXX / SxxExx)?
             season, episode, _ = parse_episode_filename(entry.name)

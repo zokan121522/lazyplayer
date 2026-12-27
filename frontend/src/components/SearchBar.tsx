@@ -99,6 +99,7 @@ export default function SearchBar() {
       <div className={`searchbar__box${open ? ' searchbar__box--open' : ''}`}>
         <SearchIcon />
         <input
+          onFocus={() => setOpen(true)}
           ref={inputRef}
           className="searchbar__input"
           type="text"

@@ -18,11 +18,15 @@ class Settings(BaseSettings):
     tmdb_api_key: str = ""
     tmdb_base_url: str = "https://api.themoviedb.org/3"
     media_path: str = "/media"
+    #: The same folder as seen on the Mac; only used to show it in Settings.
+    host_media_path: str = ""
     hls_cache_dir: str = "/media/.hls_cache"
     data_dir: str = "/data"
     #: Where YouTube downloads land. Defaults to the Docker volume (/data);
     #: override with YOUTUBE_DIR to keep videos on the SSD (e.g. /media/youtube).
     youtube_dir: str = "/data/youtube"
+    #: qBittorrent Web API, only reachable inside the Docker network.
+    qbittorrent_url: str = "http://qbittorrent:8080"
     lan_ip: str = ""
     #: Public port network players (Chromecast) must use to reach this
     #: backend. Docker Compose publishes the API on ${BACKEND_PORT:-8000}.

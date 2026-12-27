@@ -8,7 +8,8 @@
 import { api } from '../api/client';
 
 export type CastUiState =
-  | 'unavailable' // SDK not loaded / no devices
+  | 'unavailable' // SDK not loaded (only Chrome has it)
+  | 'no_devices' // SDK ready, no TV found on the network
   | 'idle' // SDK ready, not casting
   | 'connecting'
   | 'casting'
@@ -17,6 +18,8 @@ export type CastUiState =
 export interface CastMediaArgs {
   /** Absolute URL the Chromecast will fetch (built from the LAN host). */
   url: string;
+  /** HLS playlist (true) or a plain MP4 file (false). */
+  hls: boolean;
   title: string;
   /** Resume position in seconds (kept when starting a cast session). */
   currentTime?: number;
@@ -60,42 +63,46 @@ function context(): cast.framework.CastContext | null {
  * Register the global callback the SDK invokes once it loads, and
  * subscribe to cast-state changes (device discovery, connection, etc.).
  */
-export function initCast(): void {
-  if (typeof window === 'undefined') return;
-  // The SDK script is loaded async, so it may have finished (and fired its
-  // callback) before this module runs. Chain our handler onto whatever
-  // callback is already set instead of only registering when undefined:
-  // the SDK invokes __onGCastApiAvailable once it is ready, and our handler
-  // must observe that event no matter when initCast() executes.
-  const existing = window.__onGCastApiAvailable;
-  window.__onGCastApiAvailable = (loaded: boolean, errorInfo?: unknown) => {
-    existing?.(loaded, errorInfo);
-    setState(loaded ? 'idle' : 'unavailable');
-  };
-  // SDK already loaded before initCast() ran → reflect that immediately.
-  if (sdkReady()) {
-    setState('idle');
-  }
+function toUiState(state: cast.framework.CastState): CastUiState {
+  if (state === cast.framework.CastState.CONNECTED) return 'casting';
+  if (state === cast.framework.CastState.CONNECTING) return 'connecting';
+  if (state === cast.framework.CastState.NO_DEVICES_AVAILABLE) return 'no_devices';
+  return 'idle';
+}
+
+let configured = false;
+
+/** Set up the Cast context once, as soon as the SDK is there. */
+function configure(): void {
   const ctx = context();
-  if (ctx) {
+  if (!ctx) return;
+  if (!configured) {
+    configured = true;
     ctx.setOptions({
       receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
       autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED,
     });
     ctx.addEventListener(
       cast.framework.CastContextEventType.CAST_STATE_CHANGED,
-      (event) => {
-        const state = event.castState;
-        if (state === cast.framework.CastState.CONNECTED) {
-          setState('casting');
-        } else if (state === cast.framework.CastState.CONNECTING) {
-          setState('connecting');
-        } else {
-          setState('idle');
-        }
-      },
+      (event) => setState(toUiState(event.castState)),
     );
   }
+  setState(toUiState(ctx.getCastState()));
+}
+
+/**
+ * The SDK script loads async: configure now if it is already there, and also
+ * from the callback it invokes when it arrives later.
+ */
+export function initCast(): void {
+  if (typeof window === 'undefined') return;
+  const existing = window.__onGCastApiAvailable;
+  window.__onGCastApiAvailable = (loaded: boolean, errorInfo?: unknown) => {
+    existing?.(loaded, errorInfo);
+    if (loaded) configure();
+    else setState('unavailable');
+  };
+  configure();
 }
 
 export function getCastState(): CastUiState {
@@ -109,6 +116,9 @@ export async function getCastBaseUrl(): Promise<string> {
   return host.base_url;
 }
 
+/** The user closed the device picker: nothing to report. */
+export class CastCancelled extends Error {}
+
 async function ensureSession(): Promise<chrome.cast.Session> {
   const ctx = context();
   if (!ctx) throw new Error('Cast SDK unavailable');
@@ -116,18 +126,30 @@ async function ensureSession(): Promise<chrome.cast.Session> {
   if (session) return session;
   try {
     session = await ctx.requestSession();
-  } catch {
+  } catch (err) {
     setState('idle');
-    throw new Error('No Chromecast selected');
+    if (err === 'cancel') throw new CastCancelled();
+    throw new Error('No se pudo conectar con la tele');
   }
-  return session;
+  // The SDK resolves requestSession() with no value: read the session it created.
+  const created = ctx.getCurrentSession();
+  if (!created) throw new Error('No se pudo conectar con la tele');
+  return created;
 }
 
 async function loadMedia(
   session: chrome.cast.Session,
   args: CastMediaArgs,
 ): Promise<void> {
-  const mediaInfo = new chrome.cast.media.MediaInfo(args.url, 'application/vnd.apple.mpegurl');
+  const mediaInfo = new chrome.cast.media.MediaInfo(
+    args.url,
+    args.hls ? 'application/vnd.apple.mpegurl' : 'video/mp4',
+  );
+  if (args.hls) {
+    // Our HLS cache uses fragmented MP4; the receiver assumes MPEG-TS otherwise.
+    mediaInfo.hlsSegmentFormat = 'fmp4';
+    mediaInfo.hlsVideoSegmentFormat = 'fmp4';
+  }
   mediaInfo.metadata = { metadataType: 0, title: args.title };
   const request = new chrome.cast.media.LoadRequest(mediaInfo);
   request.autoplay = true;

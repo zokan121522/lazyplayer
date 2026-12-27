@@ -21,6 +21,8 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point the data volume at a temp dir for the duration of a test."""
     settings = get_settings()
     monkeypatch.setattr(settings, "data_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "media_path", str(tmp_path))
+    downloader._queued.clear()
     return tmp_path
 
 
@@ -188,10 +190,10 @@ async def test_artwork_download_caches_once(
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: fake_http)
     url = "https://image.tmdb.org/t/p/w500/poster.jpg"
 
-    first = await artwork.download("poster", 603, url)
-    second = await artwork.download("poster", 603, url)
+    first = await artwork.download("poster", "movie", 603, url)
+    second = await artwork.download("poster", "movie", 603, url)
 
-    assert first == artwork.cached_path("poster", 603)
+    assert first == artwork.cached_path("poster", "movie", 603)
     assert first.is_file()
     assert second == first
     assert fake_http.calls == 1  # idempotent — no second network call
@@ -199,19 +201,19 @@ async def test_artwork_download_caches_once(
 
 @pytest.mark.asyncio
 async def test_artwork_download_returns_none_without_url(data_dir: Path) -> None:
-    assert await artwork.download("poster", 603, None) is None
+    assert await artwork.download("poster", "movie", 603, None) is None
 
 
 def test_resolved_url_uses_local_path_when_cached(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    cached = artwork.cached_path("poster", 603)
+    cached = artwork.cached_path("poster", "movie", 603)
     cached.parent.mkdir(parents=True, exist_ok=True)
     cached.write_bytes(b"img")
 
-    assert artwork.resolved_url("https://tmdb/poster.jpg", "poster", 603) == (
-        "/api/artwork/poster/poster-603.jpg"
-    )
+    assert artwork.resolved_url(
+        "https://tmdb/poster.jpg", "poster", "movie", 603
+    ) == ("/api/artwork/movie/603/poster.jpg")
 
 
 def test_resolved_url_falls_back_to_remote_when_uncached(
@@ -219,5 +221,5 @@ def test_resolved_url_falls_back_to_remote_when_uncached(
 ) -> None:
     remote = "https://image.tmdb.org/t/p/w500/poster.jpg"
 
-    assert artwork.resolved_url(remote, "poster", 603) == remote
-    assert artwork.resolved_url(remote, "poster", None) == remote
+    assert artwork.resolved_url(remote, "poster", "movie", 603) == remote
+    assert artwork.resolved_url(remote, "poster", "movie", None) == remote

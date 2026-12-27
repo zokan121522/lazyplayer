@@ -14,9 +14,13 @@ from app.api.movies import router as movies_router
 from app.api.search import router as search_router
 from app.api.series import router as series_router
 from app.api.settings import router as settings_router
+from app.api.storage import router as storage_router
 from app.api.trailers import router_movies as trailers_movies_router
+from app.api.torrents import router as torrents_router
 from app.api.trailers import router_series as trailers_series_router
+from app.api.weblinks import router as weblinks_router
 from app.api.youtube import router as youtube_router
+from app.core.cast_cors import CastCorsMiddleware
 from app.core.config import get_settings
 from app.core.hls import start_warmup_worker, stop_warmup_worker
 from app.services.converter import (
@@ -57,8 +61,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Added last so it runs first: the TV's preflight must not hit the rules above.
+app.add_middleware(CastCorsMiddleware, own_origins=settings.cors_origins)
 
 app.include_router(health_router, prefix="/api")
+app.include_router(storage_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(movies_router, prefix="/api")
 app.include_router(series_router, prefix="/api")
@@ -72,3 +79,5 @@ app.include_router(trailers_movies_router, prefix="/api")
 app.include_router(trailers_series_router, prefix="/api")
 app.include_router(youtube_router, prefix="/api")
 app.include_router(cast_router, prefix="/api")
+app.include_router(torrents_router, prefix="/api")
+app.include_router(weblinks_router, prefix="/api")

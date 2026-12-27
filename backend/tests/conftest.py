@@ -26,7 +26,6 @@ def _no_background_worker(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main, "start_conversion_worker", lambda: None)
     monkeypatch.setattr(main, "stop_conversion_worker", lambda: None)
 
-
 @pytest.fixture()
 def db_session() -> Generator[Session, None, None]:
     """In-memory SQLite session (JSON variant works on both engines)."""

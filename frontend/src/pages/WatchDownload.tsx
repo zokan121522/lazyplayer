@@ -18,7 +18,7 @@ export default function WatchDownload() {
   }, [id]);
 
   if (!download) {
-    return <p className="player__loading">Loading player…</p>;
+    return <p className="player__loading">Cargando el reproductor…</p>;
   }
 
   const finished =

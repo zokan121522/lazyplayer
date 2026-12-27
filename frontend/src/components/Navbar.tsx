@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
-import { NavLink, useNavigate } from 'react-router';
+import { Link, NavLink, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api/client';
 import SearchBar from './SearchBar';
+// Route, label and line icon (the icon only shows in the phone's bottom bar).
+const LINKS = [
+  ['/', 'Inicio', 'M3 11l9-8 9 8v10h-6v-6H9v6H3z'],
+  ['/downloads', 'Descargas', 'M12 4v11M7 11l5 5 5-5M4 20h16'],
+  ['/torrents', 'Torrents', 'M5 3v9a7 7 0 0014 0V3h-5v9a2 2 0 01-4 0V3zM5 8h5M14 8h5'],
+  ['/convert', 'Convertir', 'M4 8a8 8 0 0114-3l2 2M20 3v4h-4M20 16a8 8 0 01-14 3l-2-2M4 21v-4h4'],
+];
 
 interface DownloadActivity {
   count: number;
@@ -66,18 +73,20 @@ export default function Navbar() {
   return (
     <header className={`navbar${solid ? ' navbar--solid' : ''}`}>
       <NavLink to="/" className="navbar__brand">
-        LazyPlayer
+        <img src="/logo.png" alt="" />
+        <span>
+          <b>Lazy</b>Player
+        </span>
       </NavLink>
       <nav className="navbar__links">
-        <NavLink to="/" end className="navbar__link">
-          Home
-        </NavLink>
-        <NavLink to="/downloads" className="navbar__link">
-          Descargas
-        </NavLink>
-        <NavLink to="/settings" className="navbar__link">
-          Ajustes
-        </NavLink>
+        {LINKS.map(([to, label, icon]) => (
+          <NavLink key={to} to={to} end={to === '/'} className="navbar__link">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d={icon} />
+            </svg>
+            {label}
+          </NavLink>
+        ))}
       </nav>
       {activity && (
         <button
@@ -88,8 +97,11 @@ export default function Navbar() {
         >
           <span className="navbar__downloads-spinner" aria-hidden="true" />
           <span>
-            {activity.count > 1 ? `${activity.count} descargando` : 'Descargando'}
-            {activity.percent != null && ` · ${activity.percent}%`}
+            <span className="navbar__downloads-text">
+              {activity.count > 1 ? `${activity.count} descargando` : 'Descargando'}
+              {activity.percent != null && ' · '}
+            </span>
+            {activity.percent != null && `${activity.percent}%`}
           </span>
         </button>
       )}
@@ -108,6 +120,12 @@ export default function Navbar() {
           {menuOpen && (
             <div className="navbar__menu">
               <span className="navbar__menu-user">{user?.username}</span>
+              <Link to="/webs" className="navbar__menu-item" onClick={() => setMenuOpen(false)}>
+                Mis webs
+              </Link>
+              <Link to="/settings" className="navbar__menu-item" onClick={() => setMenuOpen(false)}>
+                Ajustes
+              </Link>
               <button
                 type="button"
                 className="navbar__menu-item"

@@ -10,6 +10,7 @@ from app.repositories import movies as movie_repo
 from app.repositories import series as series_repo
 from app.schemas.movie import movie_payload
 from app.schemas.series import episode_payload
+from app.services import artwork
 
 router = APIRouter(prefix="/favorites", tags=["favorites"])
 
@@ -50,11 +51,16 @@ def list_favorites(user: CurrentUser, db: DbSession) -> dict:
             "original_title": s.original_title,
             "year": s.year,
             "overview": s.overview,
-            "poster_url": s.poster_url,
-            "backdrop_url": s.backdrop_url,
+            "poster_url": artwork.resolved_url(
+                s.poster_url, "poster", "series", s.tmdb_id
+            ),
+            "backdrop_url": artwork.resolved_url(
+                s.backdrop_url, "backdrop", "series", s.tmdb_id
+            ),
             "genres": s.genres or [],
             "rating": s.rating,
             "trailer_url": s.trailer_url,
+            "trailer_status": s.trailer_status,
             "episode_count": len(episodes),
             "is_favorite": True,
             "media_type": "series",

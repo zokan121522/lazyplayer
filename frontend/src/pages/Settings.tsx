@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
+import PasswordCard from '../components/PasswordCard';
+import StorageCard from '../components/StorageCard';
 import type {
   AnalysisIssue,
   AnalysisResult,
@@ -194,8 +196,10 @@ export default function SettingsPage() {
           </button>
           {saved && <span className="settings__saved">✓ Guardado</span>}
         </div>
+      </form>
 
-        <h2 className="settings__section">Biblioteca</h2>
+      <section className="settings__card">
+        <h2 className="settings__section">Mantenimiento</h2>
         <p className="settings__note">
           Escanea los directorios configurados y rellena el catálogo. El
           enriquecimiento refresca las carátulas y metadatos desde TMDB.
@@ -227,7 +231,7 @@ export default function SettingsPage() {
         )}
         {error && <p className="settings__error">{error}</p>}
 
-        <h2 className="settings__section">Análisis de nombres</h2>
+        <h3 className="settings__subsection">Análisis de nombres</h3>
         <p className="settings__note">
           Detecta errores de nomenclatura (typos, duplicados, texto extra) en
           los directorios. Puedes corregir los nombres directamente en disco
@@ -243,8 +247,15 @@ export default function SettingsPage() {
             {analysisBusy ? 'Analizando…' : 'Analizar nombres'}
           </button>
         </div>
-        {analysis && (
-          <>
+        {analysisError && <p className="settings__error">{analysisError}</p>}
+      </section>
+
+      <PasswordCard />
+
+      <StorageCard />
+
+      {analysis && (
+          <section className="settings__card settings__card--wide">
             <p className="settings__result">
               {analysis.count === 0
                 ? 'Sin incidencias. Todo correcto.'
@@ -309,10 +320,8 @@ export default function SettingsPage() {
                 ))}
               </ul>
             )}
-          </>
-        )}
-        {analysisError && <p className="settings__error">{analysisError}</p>}
-      </form>
+          </section>
+      )}
     </div>
   );
 }

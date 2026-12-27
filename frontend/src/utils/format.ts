@@ -17,6 +17,14 @@ export function formatTimestamp(totalSeconds: number): string {
   return hours > 0 ? `${hours}:${mm}:${ss}` : `${minutes}:${ss}`;
 }
 
+/** Human-readable file size: "1.2 GB" for >=1 GB, "850 MB" otherwise. */
+export function formatFileSize(bytes: number | null): string {
+  if (bytes == null || bytes <= 0) return '';
+  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
+  if (bytes >= 1_000_000) return `${Math.round(bytes / 1_000_000)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1_000))} KB`;
+}
+
 /** Deterministic accent hue for gradient placeholders when no artwork exists. */
 export function placeholderHue(id: number): number {
   return (id * 47) % 360;

@@ -29,6 +29,7 @@ from app.core.streaming import (
     _bin,
     _needs_video_transcode,
     needs_transcode_for,
+    preferred_audio,
 )
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,12 @@ def _cache_key(source: Path) -> str:
 
 def cache_dir_for(source: Path) -> Path:
     """Directory where the HLS cache for ``source`` lives (per source)."""
-    return Path(get_settings().hls_cache_dir) / _cache_key(source)
+    name = _cache_key(source)
+    # Caches built from the first track are wrong when another one is preferred.
+    track = preferred_audio(source)
+    if track:
+        name = f"{name}-a{track}"
+    return Path(get_settings().hls_cache_dir) / name
 
 
 def manifest_path_for(source: Path) -> Path:
@@ -121,10 +127,14 @@ def _hls_command(source: Path, out_dir: Path) -> list[str]:
         "-map",
         "0:v:0",
         "-map",
-        "0:a:0",
+        f"0:a:{preferred_audio(source)}",
         *video_args,
         "-c:a",
         "aac",
+        # Downmix to stereo — Safari/iPad cannot decode AAC 5.1 in MP4
+        # (video plays, audio silent). Stereo guarantees audible output.
+        "-ac",
+        "2",
         "-b:a",
         _AUDIO_BITRATE,
         "-f",

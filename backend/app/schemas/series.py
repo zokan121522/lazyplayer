@@ -134,10 +134,10 @@ def series_payload(
         "year": series.year,
         "overview": series.overview,
         "poster_url": artwork.resolved_url(
-            series.poster_url, "poster", series.tmdb_id
+            series.poster_url, "poster", "series", series.tmdb_id
         ),
         "backdrop_url": artwork.resolved_url(
-            series.backdrop_url, "backdrop", series.tmdb_id
+            series.backdrop_url, "backdrop", "series", series.tmdb_id
         ),
         "genres": series.genres or [],
         "rating": series.rating,

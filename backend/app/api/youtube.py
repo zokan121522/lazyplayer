@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 
 from app.api.deps import CurrentUser, DbSession, StreamUser
+from app.core.config import get_settings
 from app.core.streaming import stream_video
 from app.repositories import youtube_categories as cat_repo
 from app.repositories import youtube_downloads as repo
@@ -28,6 +30,65 @@ from app.services.youtube_downloader import (
 router = APIRouter(prefix="/youtube", tags=["youtube"])
 
 _READY = "ready"
+
+_IMPORT_EXTENSIONS = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"}
+
+
+def _video_files(root: Path) -> list[Path]:
+    """Sorted video files directly inside root (case-insensitive suffixes)."""
+    return sorted(
+        path
+        for path in root.iterdir()
+        if path.is_file() and path.suffix.lower() in _IMPORT_EXTENSIONS
+    )
+
+
+def _probe_duration(path: Path) -> int | None:
+    """Best-effort media duration via ffprobe (None on any failure)."""
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        return int(float(result.stdout.strip()))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+@router.post("/import")
+def import_existing_files(db: DbSession, user: CurrentUser) -> dict:
+    """Import video files already present in youtube_dir as ready rows."""
+    root = Path(get_settings().youtube_dir)
+    if not root.is_dir():
+        return {"imported": 0, "skipped": 0, "items": []}
+    known = repo.list_file_paths(db)
+    items: list[dict] = []
+    skipped = 0
+    for path in _video_files(root):
+        if str(path) in known:
+            skipped += 1
+            continue
+        row = repo.create_ready_import(
+            db,
+            url=f"reimportado://{path.name}",
+            title=f"Vídeo {path.stem}",
+            file_path=str(path),
+            duration_sec=_probe_duration(path),
+        )
+        items.append(youtube_payload(row))
+    return {"imported": len(items), "skipped": skipped, "items": items}
 
 
 @router.post("/downloads", status_code=201)

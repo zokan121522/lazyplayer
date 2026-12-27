@@ -41,12 +41,16 @@ class MovieOut(BaseModel):
     hls_ready: bool = False
     #: Container extension (mp4, mkv, avi, …) shown as a badge in the UI.
     format: str = "unknown"
+    #: File size in bytes (None when the file is missing).
+    file_size_bytes: int | None = None
     #: True when the file can be converted to a browser-safe MP4.
     convertible: bool = False
     #: Background MP4 conversion state: idle/queued/running/done/failed.
     conversion_status: str = "idle"
     #: Last conversion failure message (None when no error or not failed).
     conversion_error: str | None = None
+    #: Background conversion progress (0-100); None when not converting.
+    conversion_progress: float | None = None
     created_at: datetime
 
 
@@ -67,6 +71,10 @@ def movie_payload(
     streamable_direct, hls_ready = hls.playback_flags(movie.file_path)
     source = Path(movie.file_path)
     container = source.suffix.lower().lstrip(".") or "unknown"
+    try:
+        size_bytes = source.stat().st_size if source.is_file() else None
+    except OSError:
+        size_bytes = None
     return {
         "id": movie.id,
         "tmdb_id": movie.tmdb_id,
@@ -75,10 +83,10 @@ def movie_payload(
         "year": movie.year,
         "overview": movie.overview,
         "poster_url": artwork.resolved_url(
-            movie.poster_url, "poster", movie.tmdb_id
+            movie.poster_url, "poster", "movie", movie.tmdb_id
         ),
         "backdrop_url": artwork.resolved_url(
-            movie.backdrop_url, "backdrop", movie.tmdb_id
+            movie.backdrop_url, "backdrop", "movie", movie.tmdb_id
         ),
         "genres": movie.genres or [],
         "rating": movie.rating,
@@ -91,8 +99,10 @@ def movie_payload(
         "streamable_direct": streamable_direct,
         "hls_ready": hls_ready,
         "format": container,
+        "file_size_bytes": size_bytes,
         "convertible": converter.needs_conversion(source),
         "conversion_status": converter.conversion_status(movie.id),
         "conversion_error": converter.conversion_error(movie.id),
+        "conversion_progress": converter.conversion_progress(movie.id),
         "created_at": movie.created_at,
     }

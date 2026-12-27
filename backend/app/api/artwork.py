@@ -2,34 +2,26 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from app.services.artwork import artwork_dir
+from app.services.artwork import ARTWORK_FILES, cached_path
 
 router = APIRouter(prefix="/artwork", tags=["artwork"])
 
-_SAFE_KINDS = ("poster", "backdrop")
+_MEDIA_KINDS = ("movie", "series")
 
 
-@router.get("/{kind}/{filename}")
-def get_artwork(kind: str, filename: str):
+@router.get("/{media_kind}/{tmdb_id}/{kind}.jpg")
+def get_artwork(media_kind: str, tmdb_id: int, kind: str):
     """Stream a cached artwork file; 404 for unknown kinds or missing files.
 
-    The filename is validated to match ``{kind}-{tmdb_id}.jpg`` so the URL
-    can never escape the artwork directory (path traversal safe).
+    Every URL part is an allow-listed word or an integer, so the request can
+    never escape the fichas folder.
     """
-    if kind not in _SAFE_KINDS:
+    if media_kind not in _MEDIA_KINDS or kind not in ARTWORK_FILES:
         raise HTTPException(status_code=404, detail="Artwork not found")
-    path = Path(filename)
-    if path.suffix.lower() != ".jpg" or not path.stem.startswith(f"{kind}-"):
-        raise HTTPException(status_code=404, detail="Artwork not found")
-    tmdb_id = path.stem[len(kind) + 1 :]
-    if not tmdb_id.isdigit():
-        raise HTTPException(status_code=404, detail="Artwork not found")
-    target = artwork_dir(kind) / filename
+    target = cached_path(kind, media_kind, tmdb_id)
     if not target.is_file():
         raise HTTPException(status_code=404, detail="Artwork not found")
     return FileResponse(target, media_type="image/jpeg")

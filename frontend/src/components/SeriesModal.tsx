@@ -3,8 +3,10 @@ import { Link } from 'react-router';
 import { api } from '../api/client';
 import type { SeriesDetail } from '../types/movie';
 import { formatDuration, formatTimestamp, placeholderHue } from '../utils/format';
+import DeleteMovie from './DeleteMovie';
 import FavoriteButton from './FavoriteButton';
 import TrailerModal from './TrailerModal';
+import TrailerView from './TrailerView';
 
 interface Props {
   seriesId: number;
@@ -31,12 +33,18 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
   if (!series) return null;
 
   const hue = placeholderHue(series.id);
-  const art = series.backdrop_url ?? series.poster_url;
+  const art = series.poster_url ?? series.backdrop_url;
   const hero = art
     ? { backgroundImage: `url(${art})` }
     : {
         backgroundImage: `linear-gradient(150deg, hsl(${hue} 42% 20%) 0%, hsl(${hue} 55% 10%) 80%)`,
       };
+
+  // Home listens to this event to reload its rows.
+  const afterDelete = () => {
+    window.dispatchEvent(new Event('lazyplayer:favorites'));
+    api.getSeries(seriesId).then(setSeries).catch(onClose);
+  };
 
   const seasons = series.seasons;
   const season = seasons.find((s) => s.season_number === activeSeason) ?? seasons[0];
@@ -44,10 +52,20 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
   return (
     <div className="modal" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="modal__panel modal__panel--series" onClick={(event) => event.stopPropagation()}>
-        <button className="modal__close" onClick={onClose} aria-label="Close">
+        <button className="modal__close" onClick={onClose} aria-label="Cerrar">
           ✕
         </button>
-        <div className="modal__hero" style={hero} />
+        {series.trailer_status === 'ready' ? (
+          <div className="ficha__trailer">
+            <TrailerView kind="series" id={series.id} image={series.backdrop_url} play={!showTrailer} />
+          </div>
+        ) : (
+          series.backdrop_url && (
+            <div className="ficha__backdrop" style={{ backgroundImage: `url(${series.backdrop_url})` }} />
+          )
+        )}
+        <div className="ficha">
+        <div className="ficha__poster" style={hero} />
         <div className="modal__body">
           <div className="modal__title-row">
             <h2 className="modal__title">{series.title}</h2>
@@ -60,23 +78,26 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
           <p className="modal__meta">
             {series.year != null && <span>{series.year}</span>}
             {series.rating != null && <span>★ {series.rating.toFixed(1)}</span>}
-            <span>{series.episode_count} episodes</span>
+            <span>{series.episode_count} {series.episode_count === 1 ? 'episodio' : 'episodios'}</span>
             {series.genres.length > 0 && <span>{series.genres.join(' · ')}</span>}
           </p>
           <p className="modal__overview">
-            {series.overview || 'No overview available for this title yet.'}
+            {series.overview || 'Aún no hay descripción para este título.'}
           </p>
-          {series.trailer_url && (
-            <div className="modal__actions">
+          <div className="modal__actions">
+            {series.trailer_url && (
               <button
                 type="button"
                 className="btn btn--ghost"
                 onClick={() => setShowTrailer(true)}
               >
-                <span className="btn__icon">▷</span> Trailer
+                <span className="btn__icon">▷</span>{' '}
+                {series.trailer_status === 'ready' ? 'Tráiler en grande' : 'Tráiler'}
               </button>
-            </div>
-          )}
+            )}
+            <DeleteMovie kind="series" id={series.id} title={series.title} onDeleted={afterDelete} />
+          </div>
+        </div>
         </div>
 
         {seasons.length > 1 && (
@@ -94,7 +115,7 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
                 }`}
                 onClick={() => setActiveSeason(s.season_number)}
               >
-                Season {s.season_number}
+                Temporada {s.season_number}
               </button>
             ))}
           </div>
@@ -131,10 +152,16 @@ export default function SeriesModal({ seriesId, onClose }: Props) {
                 >
                   <span className="btn__icon">▶</span>
                   {ep.progress_percent > 0
-                    ? `Resume ${formatTimestamp(ep.progress_sec)}`
-                    : 'Play'}
+                    ? `Continuar en ${formatTimestamp(ep.progress_sec)}`
+                    : 'Reproducir'}
                 </Link>
               </div>
+              <DeleteMovie
+                kind="episodes"
+                id={ep.id}
+                title={`T${season.season_number} · E${ep.episode_number}`}
+                onDeleted={afterDelete}
+              />
             </li>
           ))}
         </ul>

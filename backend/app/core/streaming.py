@@ -29,7 +29,22 @@ _CONTENT_TYPES: dict[str, str] = {
 # Audio codecs most browsers cannot decode natively (no AC3/EAC3 in
 # Chrome/Edge/Firefox/Safari; MP3-in-MP4 is not consistently supported).
 # These trigger the on-the-fly transcode.
-_UNSUPPORTED_AUDIO_CODECS: frozenset[str] = frozenset({"ac3", "eac3", "mp3"})
+_UNSUPPORTED_AUDIO_CODECS: frozenset[str] = frozenset(
+    {
+        "ac3",
+        "eac3",
+        "mp3",
+        # Remux-grade audio: WebKit/Safari cannot decode TrueHD/DTS/MLP inside
+        # a <video> element either (BDRemux downloads carry these, e.g. Iron
+        # Man). They must be transcoded to AAC to be audible at all.
+        "truehd",
+        "dts",
+        "dtshd",
+        "dts_es",
+        "dts_express",
+        "mlp",
+    }
+)
 
 # Legacy video codecs browsers cannot play. MPEG-4 Part 2 (Xvid/DivX)
 # reports as "mpeg4" in ffprobe and is what old AVIs carry.
@@ -95,6 +110,68 @@ def _audio_codecs(path: Path) -> set[str]:
     except json.JSONDecodeError:
         return set()
     return {s.get("codec_name") for s in streams if s.get("codec_name")}
+
+
+_SPANISH_LANGUAGES = frozenset({"spa", "es", "esp", "cas"})
+
+
+@lru_cache(maxsize=256)
+def audio_order(path: str, mtime: int) -> tuple[int, ...]:
+    """Audio track indices with the Castilian one first (empty if unknown).
+
+    Castilian beats Latin American Spanish; with no Spanish track the file's
+    own order is kept.
+    """
+    proc = subprocess.run(
+        [
+            _bin("ffprobe"),
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream_tags=language,title",
+            "-of",
+            "json",
+            path,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=_PROBE_TIMEOUT_SEC,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return ()
+    try:
+        streams = json.loads(proc.stdout).get("streams", [])
+    except json.JSONDecodeError:
+        return ()
+
+    def rank(index: int) -> int:
+        tags = streams[index].get("tags", {})
+        language = tags.get("language", "").lower()
+        title = tags.get("title", "").lower()
+        if "latin" in title:
+            return 1 if language in _SPANISH_LANGUAGES else 2
+        if language in _SPANISH_LANGUAGES or "castellano" in title:
+            return 0
+        return 2
+
+    indices = list(range(len(streams)))
+    if not indices:
+        return ()
+    best = min(indices, key=rank)
+    return (best, *(i for i in indices if i != best))
+
+
+def preferred_audio(path: Path) -> int:
+    """Index of the audio track to play (0 when it cannot be told)."""
+    try:
+        mtime = int(path.stat().st_mtime)
+    except OSError:
+        return 0
+    order = audio_order(str(path), mtime)
+    return order[0] if order else 0
 
 
 def _video_codecs(path: Path) -> set[str]:
@@ -176,10 +253,14 @@ def _transcode_command(path: Path) -> list[str]:
         "-map",
         "0:v:0",
         "-map",
-        "0:a:0",
+        f"0:a:{preferred_audio(path)}",
         *video_args,
         "-c:a",
         "aac",
+        # Downmix to stereo — Safari/iPad cannot decode AAC 5.1 in MP4
+        # (video plays, audio silent). Stereo guarantees audible output.
+        "-ac",
+        "2",
         "-b:a",
         _AUDIO_BITRATE,
         "-movflags",

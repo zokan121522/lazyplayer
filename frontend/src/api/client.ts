@@ -84,8 +84,18 @@ export const api = {
       body: JSON.stringify({ username, password }),
     }),
   me: () => request<AuthResponse['user']>('/api/auth/me'),
+  changePassword: (current: string, next: string) =>
+    request<void>('/api/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: current, new_password: next }),
+    }),
 
   // Settings
+  getStorage: () => request<Storage>('/api/storage'),
+  deletionSizes: (kind: DeletionKind, id: number) =>
+    request<DeletionSizes>(`/api/${kind}/${id}/deletion`),
+  deleteForGood: (kind: DeletionKind, id: number) =>
+    request<void>(`/api/${kind}/${id}`, { method: 'DELETE' }),
   getSettings: () => request<Settings>('/api/settings'),
   updateSettings: (body: Partial<Settings> & { tmdb_api_key?: string | null }) =>
     request<Settings>('/api/settings', {
@@ -103,6 +113,7 @@ export const api = {
       movie_id: number;
       queued: boolean;
       status: ConversionStatus;
+      progress: number | null;
     }>(`/api/movies/${id}/convert`, { method: 'POST' }),
   saveProgress: (id: number, progressSec: number, durationSec?: number) =>
     request<Movie>(`/api/movies/${id}/progress`, {
@@ -241,4 +252,71 @@ export const api = {
     }),
   deleteYoutubeCategory: (id: number) =>
     request<void>(`/api/youtube/categories/${id}`, { method: 'DELETE' }),
+
+  // Torrents
+  listTorrents: () => request<Torrent[]>('/api/torrents'),
+  addTorrent: (body: { magnet?: string; torrent_base64?: string }) =>
+    request<void>('/api/torrents', { method: 'POST', body: JSON.stringify(body) }),
+  pauseTorrent: (hash: string) =>
+    request<void>(`/api/torrents/${hash}/pause`, { method: 'POST' }),
+  resumeTorrent: (hash: string) =>
+    request<void>(`/api/torrents/${hash}/resume`, { method: 'POST' }),
+  removeTorrent: (hash: string, deleteFiles: boolean) =>
+    request<void>(`/api/torrents/${hash}?delete_files=${deleteFiles}`, {
+      method: 'DELETE',
+    }),
+  torrentToLibrary: (hash: string, kind: 'movie' | 'series') =>
+    request<{ name: string; warning: string | null }>(`/api/torrents/${hash}/library`, {
+      method: 'POST',
+      body: JSON.stringify({ kind }),
+    }),
+
+  // Mis webs
+  listWebLinks: () => request<WebLink[]>('/api/weblinks'),
+  addWebLink: (name: string, url: string) =>
+    request<WebLink>('/api/weblinks', {
+      method: 'POST',
+      body: JSON.stringify({ name, url }),
+    }),
+  setWebLinkThumbnail: (id: number, image: string) =>
+    request<WebLink>(`/api/weblinks/${id}/thumbnail`, {
+      method: 'PUT',
+      body: JSON.stringify({ image }),
+    }),
+  deleteWebLink: (id: number) =>
+    request<void>(`/api/weblinks/${id}`, { method: 'DELETE' }),
 };
+
+export type DeletionKind = 'movies' | 'episodes' | 'series';
+
+export interface DeletionSizes {
+  video_bytes: number;
+  original_bytes: number;
+  episodes?: number;
+}
+
+export interface Storage {
+  path: string;
+  total: number;
+  used: number;
+  free: number;
+  parts: { label: string; bytes: number }[];
+}
+
+export interface Torrent {
+  hash: string;
+  name: string;
+  size_bytes: number;
+  percent: number;
+  download_speed: number;
+  upload_speed: number;
+  eta_sec: number | null;
+  state: 'downloading' | 'waiting' | 'paused' | 'done' | 'no_space' | 'error';
+}
+
+export interface WebLink {
+  id: number;
+  name: string;
+  url: string;
+  thumbnail: string | null;
+}

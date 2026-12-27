@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Convertir a MP4</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: -apple-system, sans-serif; background: #111; color: #eee; margin: 0; padding: 16px 16px 120px; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; margin: 22px 0 8px; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 10px 16px; min-height: 44px; background: #333; color: #eee; cursor: pointer; }
+  button.go { background: #22c55e; color: #000; font-weight: 700; }
+  button.danger { background: #e5484d; color: #fff; font-weight: 700; }
+  button.on { background: #eee; color: #000; }
+  button:disabled { opacity: .4; }
+  input[type=checkbox] { width: 24px; height: 24px; accent-color: #22c55e; flex: none; }
+  label { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .card { border: 2px solid #333; border-radius: 10px; padding: 6px; font-size: 14px; }
+  .card.sel { border-color: #22c55e; }
+  .card label { display: block; }
+  .card input { margin: 4px 6px 0 0; vertical-align: middle; }
+  .art { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; background: #2a2a35; border-radius: 6px; display: block; }
+  .small { width: 54px; height: 80px; object-fit: cover; background: #2a2a35; border-radius: 6px; flex: none; }
+  small { color: #999; }
+  .show { border: 1px solid #333; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .show details { margin-left: 62px; } summary { cursor: pointer; padding: 8px 0; }
+  .season { margin: 6px 0 0 8px; } .eps { margin-left: 26px; }
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; background: #1b1b1b; border-top: 1px solid #333; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .bar { height: 12px; background: #333; border-radius: 6px; overflow: hidden; margin: 4px 0; }
+  .bar div { height: 100%; background: #22c55e; border-radius: 6px; transition: width .8s linear; }
+  .bar.work div { background: #f59e0b; }
+  .job { display: flex; gap: 10px; margin: 12px 0; } .job > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .fail { color: #ff8f8f; }
+  dialog { background: #1b1b1b; color: #eee; border: 1px solid #e5484d; border-radius: 12px; max-width: 420px; }
+  dialog::backdrop { background: #000a; }
+</style>
+<h1>Convertir a MP4</h1>
+<p id="msg" class="fail"></p>
+<div id="view">Buscando vídeos sin MP4…</div>
+<dialog id="confirm"></dialog>
+<script>
+const view = document.getElementById('view');
+const msg = document.getElementById('msg');
+let items = [], tab = 'movie', selected = new Set(), deleteOriginals = true, mode = null;
+const openShows = new Set();
+
+// Text only ever goes in as text: titles come from file names.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (value !== null && value !== false) node[key] = value;
+  }
+  node.append(...children.filter((c) => c !== null && c !== false));
+  return node;
+}
+const gb = (b) => (b / 1e9).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' GB';
+const time = (s) => {
+  const m = Math.max(1, Math.round(s / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+};
+const sum = (list, f) => list.reduce((t, i) => t + f(i), 0);
+const art = (item, cls) => item.art
+  ? el('img', { className: cls, src: '/art?f=' + encodeURIComponent(item.art), alt: '', loading: 'lazy' })
+  : el('div', { className: cls });
+
+async function api(path, body) {
+  const options = body ? { method: 'POST', headers: { 'X-Conversor': '1' }, body: JSON.stringify(body) } : {};
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Algo ha fallado');
+  return data;
+}
+
+// ─── Choose ───
+
+function check(keys) {
+  const all = keys.every((k) => selected.has(k));
+  const box = el('input', { type: 'checkbox', checked: all });
+  box.indeterminate = !all && keys.some((k) => selected.has(k));
+  box.addEventListener('change', () => {
+    keys.forEach((k) => (box.checked ? selected.add(k) : selected.delete(k)));
+    choose();
+  });
+  return box;
+}
+
+function movieGrid(list) {
+  return el('div', { className: 'grid' }, ...list.map((i) =>
+    el('div', { className: 'card' + (selected.has(i.key) ? ' sel' : '') },
+      el('label', {}, art(i, 'art'), check([i.key]), i.title),
+      el('small', {}, `${i.ext} · ${gb(i.bytes)} · ~${time(i.estimate_sec)}`))));
+}
+
+function showList(list) {
+  const shows = Map.groupBy(list, (i) => i.series_id);
+  return el('div', {}, ...[...shows].map(([id, eps]) => {
+    const details = el('details', { open: openShows.has(id) },
+      el('summary', {}, 'Ver capítulos'),
+      ...[...Map.groupBy(eps, (e) => e.season)].map(([season, list2]) =>
+        el('div', { className: 'season' },
+          el('label', {}, check(list2.map((e) => e.key)), `Temporada ${season}`),
+          el('div', { className: 'eps' }, ...list2.map((e) =>
+            el('label', {}, check([e.key]), `E${e.episode} · ${e.ext} · ${gb(e.bytes)} · ~${time(e.estimate_sec)}`))))));
+    details.addEventListener('toggle', () => (details.open ? openShows.add(id) : openShows.delete(id)));
+    return el('div', { className: 'show' },
+      el('div', { className: 'row' }, art(eps[0], 'small'),
+        el('label', {}, check(eps.map((e) => e.key)), el('b', {}, eps[0].series)),
+        el('small', {}, `${eps.length} ${eps.length === 1 ? 'capítulo' : 'capítulos'} · ${gb(sum(eps, (e) => e.bytes))} · ~${time(sum(eps, (e) => e.estimate_sec))}`)),
+      details);
+  }));
+}
+
+function choose() {
+  mode = 'choose';
+  const scroll = window.scrollY;
+  const movies = items.filter((i) => i.kind === 'movie');
+  const episodes = items.filter((i) => i.kind === 'episode');
+  const shown = tab === 'movie' ? movies : episodes;
+  const picked = items.filter((i) => selected.has(i.key));
+  const tabButton = (kind, label) => el('button', { className: tab === kind ? 'on' : '', onclick: () => { tab = kind; choose(); } }, label);
+  view.replaceChildren(
+    el('div', { className: 'row' },
+      tabButton('movie', `Películas (${movies.length} · ${gb(sum(movies, (i) => i.bytes))})`),
+      tabButton('episode', `Series (${episodes.length} cap. · ${gb(sum(episodes, (i) => i.bytes))})`)),
+    el('div', { className: 'row', style: 'margin:12px 0' },
+      el('button', { onclick: () => { shown.forEach((i) => selected.add(i.key)); choose(); } }, 'Marcar todas'),
+      el('button', { onclick: () => { shown.forEach((i) => selected.delete(i.key)); choose(); } }, 'Ninguna')),
+    shown.length === 0 ? el('p', {}, 'Todo está ya en MP4.') : tab === 'movie' ? movieGrid(shown) : showList(shown),
+    el('div', { className: 'dock' },
+      el('label', {}, el('input', { type: 'checkbox', checked: deleteOriginals, onchange: (e) => { deleteOriginals = e.target.checked; } }),
+        'Borrar el original cuando la copia pase la revisión'),
+      el('div', { className: 'row' },
+        el('b', {}, `Elegidos: ${picked.length} ·${gb(sum(picked, (i) => i.bytes))} · ~${time(picked.length ? sum(picked, (i) => i.estimate_sec) : 0).replace('1 min', picked.length ? '1 min' : '0 min')}`),
+        el('button', { className: 'go', disabled: picked.length === 0, onclick: () => ask(picked) }, 'Convertir'))));
+  window.scrollTo(0, scroll);
+}
+
+function ask(picked) {
+  const dialog = document.getElementById('confirm');
+  dialog.replaceChildren(
+    el('h2', {}, '¿Empezar?'),
+    el('p', {}, `Vídeos a convertir: ${picked.length} (${gb(sum(picked, (i) => i.bytes))}).`),
+    el('p', {}, deleteOriginals
+      ? `Los originales se borrarán solo si su copia pasa la revisión. No se puede deshacer y los MP4 no llevan los subtítulos.`
+      : 'Los originales se guardarán en la carpeta _Originales. Los MP4 no llevan los subtítulos.'),
+    el('div', { className: 'row' },
+      el('button', { onclick: () => dialog.close() }, 'Cancelar'),
+      el('button', { className: deleteOriginals ? 'danger' : 'go', onclick: async () => {
+        dialog.close();
+        msg.textContent = '';
+        try {
+          await api('/api/start', { items: picked.map((i) => i.key), delete_originals: deleteOriginals });
+          selected.clear();
+          mode = 'run';
+          view.replaceChildren('Empezando…');
+        } catch (error) { msg.textContent = error.message; }
+      } }, deleteOriginals ? 'Sí, convertir y borrar' : 'Sí, convertir')));
+  dialog.showModal();
+}
+
+// ─── Progress ───
+
+// How much of an item's work is done: converting is most of it, reviewing the rest.
+const fraction = (i) => i.status === 'convirtiendo' ? i.percent / 100 * 0.85
+  : i.status === 'revisando' ? 0.9 : ['hecha', 'fallida', 'parada'].includes(i.status) ? 1 : 0;
+
+function progress(state) {
+  const list = state.items;
+  const total = sum(list, (i) => i.estimate_sec) || 1;
+  const done = sum(list, (i) => i.estimate_sec * fraction(i));
+  const elapsed = (state.finished || state.now) - state.started;
+  const factor = done > 60 ? elapsed / done : 1;  // corrects the estimate with real speed
+  const left = (total - done) * factor;
+  const ok = list.filter((i) => i.status === 'hecha').length;
+  const biggest = Math.max(...list.map((i) => i.bytes), 1);
+  const bar = (share, filled, working) => el('div', { className: 'bar' + (working ? ' work' : ''), style: `width:${Math.max(share * 100, 6)}%` },
+    el('div', { style: `width:${filled * 100}%` }));
+
+  const head = state.finished
+    ? [el('h2', {}, `${ok} convertidas` + (state.delete_originals ? ` · ${gb(state.freed)} liberados` : '')),
+       el('p', {}, `Ha tardado ${time(elapsed)}.`),
+       el('button', { onclick: () => { localStorage.setItem('visto', String(state.finished)); load(); } }, 'Volver a la lista')]
+    : [el('h2', {}, `TOTAL ${Math.round(done / total * 100)} % · ${ok} de ${list.length} hechas`),
+       el('div', { className: 'bar' }, el('div', { style: `width:${done / total * 100}%` })),
+       el('p', {}, `Lleva ${time(elapsed)} · faltan ~${time(left)} · termina hacia las ${new Date(Date.now() + left * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`),
+       el('button', { disabled: state.stopping, onclick: () => api('/api/stop', {}).catch((e) => (msg.textContent = e.message)) },
+         state.stopping ? 'Parará al acabar esta' : 'Parar al acabar esta')];
+
+  const label = (i) => ({
+    espera: `en espera · ~${time(i.estimate_sec * factor)}`,
+    convirtiendo: `convirtiendo ${Math.round(i.percent)} % · faltan ~${time(i.estimate_sec * (1 - fraction(i)) * factor)}`,
+    revisando: 'revisando la copia…',
+    hecha: state.delete_originals ? '✅ convertida, revisada y original borrado' : '✅ convertida y revisada',
+    fallida: `⚠ ${i.error}. Se conserva el original`,
+    parada: 'sin empezar (has parado)',
+  })[i.status];
+
+  const job = (i) => el('div', { className: 'job' }, art(i, 'small'),
+    el('div', {}, el('b', {}, i.title), el('br'), el('small', { className: i.status === 'fallida' ? 'fail' : '' }, `${gb(i.bytes)} · ${label(i)}`),
+      bar(i.bytes / biggest, i.status === 'fallida' ? 0 : fraction(i), i.status !== 'hecha')));
+
+  // A series gets one bar, sized like a film by everything it weighs.
+  const movies = list.filter((i) => i.kind === 'movie');
+  const shows = [...Map.groupBy(list.filter((i) => i.kind === 'episode'), (i) => i.series_id).values()];
+  const groupBiggest = Math.max(biggest, ...shows.map((eps) => sum(eps, (e) => e.bytes)));
+  const show = (eps) => {
+    const size = sum(eps, (e) => e.bytes);
+    const now = eps.find((e) => ['convirtiendo', 'revisando'].includes(e.status));
+    const finished = eps.filter((e) => e.status === 'hecha').length;
+    const part = sum(eps, (e) => e.estimate_sec * fraction(e)) / sum(eps, (e) => e.estimate_sec);
+    const failed = eps.filter((e) => e.status === 'fallida');
+    return el('div', { className: 'job' }, art(eps[0], 'small'),
+      el('div', {}, el('b', {}, eps[0].series), el('br'),
+        el('small', {}, `${gb(size)} · ${finished} de ${eps.length} capítulos · faltan ~${time(sum(eps, (e) => e.estimate_sec * (1 - fraction(e))) * factor)}`),
+        bar(size / groupBiggest, part, finished < eps.length),
+        now ? el('small', {}, `Ahora: T${now.season} · E${now.episode} · ${label(now)}`) : null,
+        ...failed.map((e) => el('div', {}, el('small', { className: 'fail' }, `T${e.season} · E${e.episode}: ${label(e)}`)))));
+  };
+  view.replaceChildren(...head, ...movies.map(job), ...shows.map(show));
+}
+
+async function load() {
+  view.replaceChildren('Buscando vídeos sin MP4…');
+  try {
+    items = await api('/api/library');
+    msg.textContent = '';
+    choose();
+  } catch (error) {
+    msg.textContent = error.message;
+    view.replaceChildren(el('button', { onclick: load }, 'Reintentar'));
+    mode = 'error';
+  }
+}
+
+async function tick() {
+  try {
+    const state = await api('/api/state');
+    const unseen = state.finished && localStorage.getItem('visto') !== String(state.finished)
+      && state.now - state.finished < 86400;
+    if (state.running) {
+      mode = 'run';
+      if (state.items.length) progress(state);
+    } else if (unseen) {
+      mode = 'done';
+      progress(state);
+    } else if (mode === null || mode === 'run') {
+      if (mode === 'run' && !state.finished) msg.textContent = 'La conversión se ha interrumpido. Vuelve a lanzarla.';
+      mode = 'loading';
+      await load();
+    }
+  } catch {
+    if (mode === 'run') msg.textContent = 'Sin conexión con el Mac…';
+  }
+  setTimeout(tick, 1000);
+}
+tick();
+</script>
+</html>

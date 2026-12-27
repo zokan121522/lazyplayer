@@ -66,6 +66,21 @@ def test_needs_transcode_true_for_mp3_audio(tmp_path: Path) -> None:
     assert streaming._needs_transcode(str(path), 0) is True
 
 
+def test_needs_transcode_true_for_truehd_audio(tmp_path: Path) -> None:
+    # BDRemux audio (e.g. Iron Man 1): Safari cannot decode TrueHD.
+    _codecs(audio={"truehd"}, video={"h264"})
+    path = _fake_media(tmp_path)
+
+    assert streaming._needs_transcode(str(path), 0) is True
+
+
+def test_needs_transcode_true_for_dts_audio(tmp_path: Path) -> None:
+    _codecs(audio={"dts"}, video={"h264"})
+    path = _fake_media(tmp_path)
+
+    assert streaming._needs_transcode(str(path), 0) is True
+
+
 def test_needs_transcode_true_for_legacy_mpeg4_video(tmp_path: Path) -> None:
     # MPEG-4 Part 2 — what old AVIs (Xvid/DivX) report in ffprobe.
     _codecs(audio={"aac"}, video={"mpeg4"})
@@ -101,6 +116,9 @@ def test_transcode_command_encodes_video_when_legacy(
     # Audio is always re-encoded to AAC in a fragmented MP4 for the browser.
     assert "-c:a" in cmd
     assert "aac" in cmd
+    # Downmixed to stereo — AAC 5.1 plays silent in Safari/iPad.
+    assert "-ac" in cmd
+    assert "2" in cmd
     assert "frag_keyframe+empty_moov+default_base_moof" in cmd
 
 

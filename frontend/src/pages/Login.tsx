@@ -40,6 +40,7 @@ export default function Login() {
   return (
     <div className="login">
       <form className="login__card" onSubmit={submit}>
+        <img className="login__logo" src="/logo-completo.png" alt="LazyPlayer" />
         <h1 className="login__title">
           {mode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}
         </h1>

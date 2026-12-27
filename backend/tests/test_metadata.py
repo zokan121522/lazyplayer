@@ -12,7 +12,7 @@ from app.services.metadata import enrich_file, parse_filename
 from app.services.scanner import duration_seconds
 
 
-async def _noop_download(kind: str, tmdb_id: int, url: str | None) -> None:
+async def _noop_download(*args) -> None:
     """Stand-in for artwork.download in tests that must not hit the network."""
 
 

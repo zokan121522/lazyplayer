@@ -23,8 +23,10 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-lazyplayer}:${POSTGRES_PASSWORD:-lazyplayer}@db:5432/${POSTGRES_DB:-lazyplayer}
       MEDIA_PATH: /media
-      # YouTube downloads live on the SSD (inside the /media bind mount)
-      YOUTUBE_DIR: /media/youtube
+      HOST_MEDIA_PATH: ${MEDIA_PATH}
+      # YouTube downloads live on the SSD (inside the /media bind mount).
+      # NOTE: must match the real folder name ("Youtube") — Linux is case-sensitive.
+      YOUTUBE_DIR: /media/Youtube
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
@@ -39,6 +41,33 @@ services:
       timeout: 5s
       retries: 5
 
+  # qBittorrent writes its own settings, so they are seeded only the first time.
+  qbittorrent-config:
+    image: alpine:3
+    volumes:
+      - qbit-config:/config
+      - ./docker/qbittorrent.conf:/seed.conf:ro
+    command: >
+      sh -c 'test -f /config/qBittorrent/qBittorrent.conf ||
+      { mkdir -p /config/qBittorrent &&
+      cp /seed.conf /config/qBittorrent/qBittorrent.conf &&
+      chown -R 501:20 /config; }'
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: lazyplayer-qbittorrent
+    restart: unless-stopped
+    environment:
+      PUID: 501
+      PGID: 20
+    # No published web port: only the backend can talk to it.
+    volumes:
+      - qbit-config:/config
+      - ${MEDIA_PATH}/_Torrents:/media/_Torrents
+    depends_on:
+      qbittorrent-config:
+        condition: service_completed_successfully
+
   frontend:
     build: ./frontend
     container_name: lazyplayer-frontend
@@ -52,3 +81,4 @@ services:
 volumes:
   pgdata:
   lazyplayer-data:
+  qbit-config:

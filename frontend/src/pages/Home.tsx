@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
-import Hero from '../components/Hero';
-import MixedRow from '../components/MixedRow';
+import Chips from '../components/Chips';
+import Featured from '../components/Featured';
 import MovieModal from '../components/MovieModal';
-import Row from '../components/Row';
 import SeriesModal from '../components/SeriesModal';
-import SeriesRow from '../components/SeriesRow';
+import Shelf, { type ShelfKind } from '../components/Shelf';
 import type {
   FavoritesResponse,
   FavoriteItem,
@@ -28,7 +27,9 @@ export default function Home() {
     movies: [],
     series: [],
   });
-  const [featured, setFeatured] = useState<Movie | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  // The poster on the screen, the row it was pointed at in, and whether it got there by itself.
+  const [picked, setPicked] = useState<{ key: string; row: string; auto: boolean } | null>(null);
   const [modalMovie, setModalMovie] = useState<Movie | null>(null);
   const [modalSeries, setModalSeries] = useState<number | null>(null);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
@@ -56,11 +57,6 @@ export default function Home() {
     return () =>
       window.removeEventListener('lazyplayer:favorites', onFavoritesChanged);
   }, [load]);
-
-  useEffect(() => {
-    if (continueWatching.length > 0) setFeatured(continueWatching[0]);
-    else if (movies.length > 0) setFeatured(movies[0]);
-  }, [continueWatching, movies]);
 
   useEffect(() => {
     if (!id) {
@@ -113,6 +109,81 @@ export default function Home() {
       .slice(0, GENRE_ROW_LIMIT);
   }, [movies, series]);
 
+  const asMovies = (list: Movie[]): FavoriteItem[] =>
+    list.map((movie) => ({ ...movie, media_type: 'movie' }));
+  const asSeries = (list: Series[]): FavoriteItem[] =>
+    list.map((item) => ({ ...item, media_type: 'series' }));
+
+  // A different film on top on every visit: one with a trailer, if there is any.
+  // The draw is made once, so reloading the lists (a heart) does not change it.
+  const [luck] = useState(Math.random);
+  const featuredKey = useMemo(() => {
+    const withArt = movies.filter((movie) => movie.backdrop_url);
+    const withTrailer = withArt.filter((movie) => movie.trailer_status === 'ready');
+    const pool = withTrailer.length ? withTrailer : withArt;
+    const movie = pool[Math.floor(luck * pool.length)];
+    return movie ? `movie${movie.id}` : null;
+  }, [movies, luck]);
+
+  // Looked up by key so the heart on the screen follows the reloaded lists.
+  const onScreenKey = picked?.key ?? featuredKey;
+  const onScreen = [...asMovies(movies), ...asMovies(continueWatching), ...asSeries(series), ...favoriteItems].find(
+    (item) => `${item.media_type}${item.id}` === onScreenKey,
+  );
+
+  const categories = [
+    {
+      title: 'Seguir viendo',
+      kind: 'resume' as ShelfKind,
+      items: [
+        ...asMovies(continueWatching),
+        ...asSeries(series.filter((s) => s.continue_episode?.progress_percent)),
+      ],
+    },
+    // The library comes newest first.
+    { title: 'Recién añadidas', kind: 'ranked' as ShelfKind, items: asMovies(movies.slice(0, 10)) },
+    { title: 'Tu biblioteca', kind: 'posters' as ShelfKind, items: asMovies(movies) },
+    { title: 'Series', kind: 'posters' as ShelfKind, items: asSeries(series) },
+    { title: 'Favoritos', kind: 'posters' as ShelfKind, items: favoriteItems },
+    ...genreRows.map(({ genre, items }) => ({ title: genre, kind: 'posters' as ShelfKind, items })),
+  ]
+    .filter((category) => category.items.length > 0)
+    .map((category) => ({ ...category, id: `cat-${category.title.replace(/\s+/g, '-')}` }));
+
+  // When a trailer ends, the next one of the same row that has a trailer; round again at the end.
+  const row = categories.find((category) => category.id === (picked?.row ?? 'cat-Tu-biblioteca'));
+  const at = row?.items.findIndex((item) => `${item.media_type}${item.id}` === onScreenKey) ?? -1;
+  const following = row
+    ? [...row.items.slice(at + 1), ...row.items.slice(0, Math.max(at, 0))].find(
+        (item) => item.trailer_status === 'ready' && `${item.media_type}${item.id}` !== onScreenKey,
+      )
+    : undefined;
+  const playNext =
+    row && following
+      ? () => setPicked({ key: `${following.media_type}${following.id}`, row: row.id, auto: true })
+      : undefined;
+
+  const goTo = (categoryId: string) => {
+    setChosen(categoryId);
+    document.getElementById(categoryId)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  // The marked button follows the category under the floating bar.
+  useEffect(() => {
+    const follow = () => {
+      const strip = document.querySelector<HTMLElement>('.home__chips');
+      if (!strip) return;
+      const line = strip.getBoundingClientRect().bottom + 40;
+      let current: string | null = null;
+      for (const shelf of document.querySelectorAll('.shelf')) {
+        if (shelf.getBoundingClientRect().top <= line) current = shelf.id;
+      }
+      setChosen(current);
+    };
+    window.addEventListener('scroll', follow, { passive: true });
+    return () => window.removeEventListener('scroll', follow);
+  }, []);
+
   const closeModal = () => navigate('/');
 
   const onScan = async () => {
@@ -123,7 +194,7 @@ export default function Home() {
       setScanResult(result);
       load();
     } catch {
-      setError('Scan failed — is the backend running?');
+      setError('El escaneo falló. ¿Está el servidor en marcha?');
     } finally {
       setScanning(false);
     }
@@ -131,22 +202,35 @@ export default function Home() {
 
   return (
     <div className="home">
-      <Hero
-        movie={featured}
-        onMoreInfo={() => featured && navigate(`/movies/${featured.id}`)}
-      />
-      <div className="home__rows">
-        <Row title="Continue watching" movies={continueWatching} />
-        <Row title="Your library" movies={movies} />
-        <SeriesRow title="Series" series={series} />
-        <MixedRow title="Favorites" items={favoriteItems} />
-        {genreRows.map(({ genre, items }) => (
-          <MixedRow key={genre} title={genre} items={items} />
+      <div className="home__top">
+        {onScreen && (
+          <Featured
+            item={onScreen}
+            featured={!picked}
+            playing={!modalMovie && modalSeries === null}
+            next={following?.title}
+            onEnded={playNext}
+          />
+        )}
+        <Chips categories={categories} active={chosen} onPick={goTo} />
+      </div>
+      <div className="home__shelves">
+        {categories.map((category) => (
+          <Shelf
+            key={category.id}
+            id={category.id}
+            title={category.title}
+            kind={category.kind}
+            items={category.items}
+            shown={onScreenKey}
+            onPreview={(key) => setPicked({ key, row: category.id, auto: false })}
+            follow={picked?.auto && picked.row === category.id ? picked.key : null}
+          />
         ))}
       </div>
       {movies.length === 0 && series.length === 0 && (
         <p className="home__empty">
-          Drop a movie or series into the watch folder, then scan the library.
+          Copia una película o serie en tu carpeta y después escanea la biblioteca.
         </p>
       )}
       <div className="home__actions">
@@ -155,13 +239,13 @@ export default function Home() {
           onClick={() => void onScan()}
           disabled={scanning}
         >
-          {scanning ? 'Scanning…' : 'Scan library'}
+          {scanning ? 'Escaneando…' : 'Escanear biblioteca'}
         </button>
         {scanResult && (
           <p className="home__scan-result">
-            Scanned {scanResult.scanned} movies · {scanResult.series} series ·{' '}
-            {scanResult.created} new · {scanResult.updated} updated ·{' '}
-            {scanResult.episodes_created} episodes
+            Revisadas {scanResult.scanned} películas · {scanResult.series} series ·{' '}
+            {scanResult.created} nuevas · {scanResult.updated} actualizadas ·{' '}
+            {scanResult.episodes_created} episodios nuevos
           </p>
         )}
         {error && <p className="home__error">{error}</p>}

@@ -7,9 +7,10 @@ import {
   formatTimestamp,
   placeholderHue,
 } from '../utils/format';
+import DeleteMovie from './DeleteMovie';
 import FavoriteButton from './FavoriteButton';
 import TrailerModal from './TrailerModal';
-
+import TrailerView from './TrailerView';
 interface Props {
   movie: Movie;
   onClose: () => void;
@@ -65,12 +66,12 @@ export default function MovieModal({ movie, onClose }: Props) {
       // interval above keeps polling until the conversion settles.
       setMovieState(await api.getMovie(movieState.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Conversion failed');
+      setError(err instanceof Error ? err.message : 'La conversión falló');
     }
   }
 
   const hue = placeholderHue(movie.id);
-  const art = movie.backdrop_url ?? movie.poster_url;
+  const art = movie.poster_url ?? movie.backdrop_url;
   const hero = art
     ? { backgroundImage: `url(${art})` }
     : {
@@ -78,14 +79,28 @@ export default function MovieModal({ movie, onClose }: Props) {
       };
   const format = movieState.format?.toUpperCase();
   const formatTone = movieState.convertible ? 'badge--convert' : 'badge--ready';
+  const convertLabel =
+    movieState.conversion_status === 'running'
+      ? `Convirtiendo… ${Math.round(movieState.conversion_progress ?? 0)}%`
+      : CONVERT_LABEL[movieState.conversion_status];
 
   return (
     <div className="modal" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="modal__panel" onClick={(event) => event.stopPropagation()}>
-        <button className="modal__close" onClick={onClose} aria-label="Close">
+        <button className="modal__close" onClick={onClose} aria-label="Cerrar">
           ✕
         </button>
-        <div className="modal__hero" style={hero}>
+        {movie.trailer_status === 'ready' ? (
+          <div className="ficha__trailer">
+            <TrailerView kind="movie" id={movie.id} image={movie.backdrop_url} play={!showTrailer} />
+          </div>
+        ) : (
+          movie.backdrop_url && (
+            <div className="ficha__backdrop" style={{ backgroundImage: `url(${movie.backdrop_url})` }} />
+          )
+        )}
+        <div className="ficha">
+        <div className="ficha__poster" style={hero}>
           {movie.progress_percent > 0 && (
             <div className="modal__progress">
               <div
@@ -116,7 +131,7 @@ export default function MovieModal({ movie, onClose }: Props) {
             {format && <span className={`badge ${formatTone}`}>{format}</span>}
           </p>
           <p className="modal__overview">
-            {movie.overview || 'No overview available for this title yet.'}
+            {movie.overview || 'Aún no hay descripción para este título.'}
           </p>
           {error && <p className="modal__error">{error}</p>}
           {movieState.conversion_status === 'failed' &&
@@ -127,11 +142,11 @@ export default function MovieModal({ movie, onClose }: Props) {
             )}
           <div className="modal__actions">
             <Link to={`/watch/${movie.id}`} className="btn btn--play">
-              <span className="btn__icon">▶</span> Play
+              <span className="btn__icon">▶</span> Reproducir
             </Link>
             {movie.progress_percent > 0 && (
               <Link to={`/watch/${movie.id}`} className="btn btn--ghost">
-                Resume at {formatTimestamp(movie.progress_sec)}
+                Continuar en{formatTimestamp(movie.progress_sec)}
               </Link>
             )}
             {movie.trailer_url && (
@@ -140,7 +155,8 @@ export default function MovieModal({ movie, onClose }: Props) {
                 className="btn btn--ghost"
                 onClick={() => setShowTrailer(true)}
               >
-                <span className="btn__icon">▷</span> Trailer
+                <span className="btn__icon">▷</span>{' '}
+                {movie.trailer_status === 'ready' ? 'Tráiler en grande' : 'Tráiler'}
               </button>
             )}
             {movieState.convertible && !confirming && (
@@ -151,7 +167,7 @@ export default function MovieModal({ movie, onClose }: Props) {
                 onClick={() => setConfirming(true)}
               >
                 <span className="btn__icon">⇄</span>{' '}
-                {CONVERT_LABEL[movieState.conversion_status]}
+                {convertLabel}
               </button>
             )}
             {movieState.convertible && confirming && (
@@ -176,7 +192,36 @@ export default function MovieModal({ movie, onClose }: Props) {
                 </button>
               </div>
             )}
+            <DeleteMovie
+              id={movie.id}
+              title={movie.title}
+              onDeleted={() => {
+                // La portada vuelve a cargar el catálogo con este aviso.
+                window.dispatchEvent(new Event('lazyplayer:favorites'));
+                onClose();
+              }}
+            />
           </div>
+          {movieState.conversion_status === 'running' && (
+            <div className="modal__convert-progress">
+              <div
+                className="modal__convert-progress-track"
+                role="progressbar"
+                aria-valuenow={Math.round(movieState.conversion_progress ?? 0)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="modal__convert-progress-bar"
+                  style={{ width: `${movieState.conversion_progress ?? 0}%` }}
+                />
+              </div>
+              <span className="modal__convert-progress-label">
+                {Math.round(movieState.conversion_progress ?? 0)}%
+              </span>
+            </div>
+          )}
+        </div>
         </div>
       </div>
       {showTrailer && movie.trailer_url && (

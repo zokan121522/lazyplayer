@@ -2,28 +2,43 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
+import httpx
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.tmdb import TMDbClient
+from app.core.tmdb import TMDbClient, TMDbError
 from app.models.movie import Movie
 from app.models.series import Series
 from app.repositories import movies as repo
 from app.repositories import series as repo_series
 from app.repositories import settings as repo_settings
-from app.services import artwork, downloader
+from app.services import artwork, downloader, fichas
 from app.services.scanner import duration_seconds, parse_filename
 
 _TITLE_YEAR_RE = None  # kept for backwards-compat imports; parser lives in scanner
 
+logger = logging.getLogger(__name__)
 
-async def _cache_artwork(found: dict) -> None:
-    """Download poster/backdrop to the local cache (best-effort, idempotent)."""
+
+async def _save_ficha(media_kind: str, found: dict, title: str, year: int | None) -> None:
+    """Store description, poster and backdrop in the title's ficha folder."""
     tmdb_id = found["tmdb_id"]
-    await artwork.download("poster", tmdb_id, found.get("poster_url"))
-    await artwork.download("backdrop", tmdb_id, found.get("backdrop_url"))
+    target = fichas.folder(media_kind, tmdb_id, title, year)
+    fichas.write_description(target, found.get("overview"))
+    await artwork.download("poster", media_kind, tmdb_id, found.get("poster_url"))
+    await artwork.download("backdrop", media_kind, tmdb_id, found.get("backdrop_url"))
+
+
+def _report_failure(db: Session, name: str, exc: Exception) -> None:
+    """Keep scanning after one bad title; a rejected key stops everything."""
+    db.rollback()
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 401:
+        raise TMDbError("La clave de TMDB no es válida") from None
+    # Only the exception type: httpx messages carry the URL, and with it the key.
+    logger.warning("No se pudo completar la ficha de %s (%s)", name, type(exc).__name__)
 
 
 def _enqueue_trailer(
@@ -92,7 +107,7 @@ async def enrich_file(
         trailer_url=trailer,
         duration_sec=duration_seconds(path),
     )
-    await _cache_artwork(found)
+    await _save_ficha("movie", found, found["title"] or title, found["year"] or year)
     _enqueue_trailer(db, "movie", found["tmdb_id"], trailer, found["title"] or title)
     return movie
 
@@ -101,7 +116,18 @@ async def scan_and_enrich(db: Session, paths: list[Path]) -> tuple[int, int]:
     """Enrich a batch of movie files; returns (created, updated)."""
     created = updated = 0
     for path in paths:
-        _, is_new = await enrich_file(db, path)
+        failed = False
+        try:
+            _, is_new = await enrich_file(db, path)
+        except Exception as exc:  # noqa: BLE001 — one title must not abort the scan
+            _report_failure(db, path.name, exc)
+            failed = True
+        # Outside the except block: a second error must not drag the first one
+        # (and its URL with the key) into the server log.
+        if failed:
+            is_new = repo.get_by_file_path(db, str(path)) is None
+            if is_new:  # still list it, with the parsed title only
+                await enrich_file(db, path, tmdb=TMDbClient(""))
         if is_new:
             created += 1
         else:
@@ -141,7 +167,9 @@ async def enrich_series_folder(
             )
     series, _ = repo_series.upsert_by_folder(db, **fields)
     if found is not None:
-        await _cache_artwork(found)
+        await _save_ficha(
+            "series", found, found["title"] or title, found["year"] or year
+        )
         _enqueue_trailer(
             db, "series", found["tmdb_id"], trailer_url, found["title"] or title
         )
@@ -159,9 +187,21 @@ async def scan_and_enrich_series(
     """
     episodes_created = episodes_updated = 0
     for entry in entries:
-        series = await enrich_series_folder(
-            db, entry["folder"], entry["title"], entry["year"], tmdb
-        )
+        series = None
+        try:
+            series = await enrich_series_folder(
+                db, entry["folder"], entry["title"], entry["year"], tmdb
+            )
+        except Exception as exc:  # noqa: BLE001 — one title must not abort the scan
+            _report_failure(db, entry["folder"], exc)
+        if series is None:  # keep what we already knew; a new show gets its name
+            series = repo_series.get_series_by_folder(
+                db, entry["folder"]
+            ) or repo_series.get_series_by_derived_title(db, entry["title"])
+        if series is None:
+            series = await enrich_series_folder(
+                db, entry["folder"], entry["title"], entry["year"], TMDbClient("")
+            )
         for ep in entry["episodes"]:
             _, is_new = repo_series.upsert_episode(
                 db,

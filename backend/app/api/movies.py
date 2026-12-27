@@ -7,15 +7,44 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse
 
+from app.api import library
 from app.api.deps import CurrentUser, DbSession, StreamUser
 from app.core import hls
 from app.core.streaming import stream_video
 from app.repositories import favorites as fav_repo
 from app.repositories import movies as repo
 from app.schemas.movie import MovieOut, ProgressUpdate, movie_payload
-from app.services import converter
+from app.services import converter, deletion
 
 router = APIRouter(prefix="/movies", tags=["movies"])
+
+
+def _or_http(action, db: DbSession, movie_id: int):
+    """Run a deletion step for an existing movie, turning its errors into HTTP."""
+    movie = repo.get_by_id(db, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="Movie not found")
+    try:
+        return action(db, movie)
+    except deletion.DeletionError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
+@router.get("/{movie_id}/deletion")
+def deletion_preview(movie_id: int, db: DbSession, user: CurrentUser) -> dict:
+    """What deleting this movie would free."""
+    return _or_http(deletion.sizes, db, movie_id)
+
+
+@router.delete("/{movie_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_movie(movie_id: int, db: DbSession, user: CurrentUser) -> Response:
+    """Delete the movie and everything it owns. There is no undo."""
+    # A running scan could write the ficha back while we remove it.
+    if library._scan_lock.locked():
+        raise HTTPException(status_code=409, detail="Hay un escaneo en marcha: prueba después")
+    async with library._scan_lock:
+        _or_http(deletion.delete_movie, db, movie_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/continue-watching", response_model=list[MovieOut])
@@ -158,6 +187,7 @@ def convert_movie(movie_id: int, db: DbSession, user: CurrentUser) -> dict:
         "movie_id": movie_id,
         "queued": queued,
         "status": converter.conversion_status(movie_id),
+        "progress": converter.conversion_progress(movie_id),
     }
 
 

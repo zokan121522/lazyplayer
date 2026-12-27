@@ -19,6 +19,7 @@ client must confirm before enqueuing (the UI shows a confirmation dialog).
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import queue
@@ -32,8 +33,10 @@ from app.core.database import SessionLocal
 from app.core.hls import cache_dir_for
 from app.core.streaming import (
     _AUDIO_BITRATE,
+    _PROBE_TIMEOUT_SEC,
     _bin,
     _needs_video_transcode,
+    audio_order,
 )
 from app.models.movie import Movie
 
@@ -45,6 +48,8 @@ _SAFE_CONTAINERS = frozenset({".mp4", ".m4v"})
 _STATUS_LOCK = threading.Lock()
 _STATUS: dict[int, str] = {}
 _ERRORS: dict[int, str] = {}
+#: Last known conversion progress (0-100) per movie, for the UI progress bar.
+_PROGRESS: dict[int, float] = {}
 
 _queue: queue.Queue[int | None] = queue.Queue()
 _thread: threading.Thread | None = None
@@ -67,6 +72,13 @@ def conversion_error(movie_id: int) -> str | None:
         return _ERRORS.get(movie_id)
 
 
+def conversion_progress(movie_id: int) -> float | None:
+    """Last known conversion progress (0-100) for a movie; None when unknown."""
+    with _STATUS_LOCK:
+        progress = _PROGRESS.get(movie_id)
+    return None if progress is None else round(progress, 1)
+
+
 def enqueue_conversion(movie_id: int) -> bool:
     """Queue a movie for MP4 conversion; False when already queued/running."""
     with _STATUS_LOCK:
@@ -74,6 +86,7 @@ def enqueue_conversion(movie_id: int) -> bool:
             return False
         _STATUS[movie_id] = "queued"
         _ERRORS.pop(movie_id, None)
+        _PROGRESS.pop(movie_id, None)
     _queue.put(movie_id)
     return True
 
@@ -86,6 +99,10 @@ def _convert_command(source: Path, out_path: Path) -> list[str]:
         if _needs_video_transcode(str(source), mtime)
         else ["-c:v", "copy"]
     )
+    # The original is deleted afterwards, so every audio track is carried over;
+    # the Castilian one goes first and is marked as default.
+    order = audio_order(str(source), mtime)
+    audio_maps = [arg for i in order for arg in ("-map", f"0:a:{i}")]
     return [
         _bin("ffmpeg"),
         "-hide_banner",
@@ -97,11 +114,19 @@ def _convert_command(source: Path, out_path: Path) -> list[str]:
         str(source),
         "-map",
         "0:v:0",
-        "-map",
-        "0:a:0",
+        *(audio_maps or ["-map", "0:a"]),
+        "-disposition:a",
+        "0",
+        "-disposition:a:0",
+        "default",
         *video_args,
         "-c:a",
         "aac",
+        # Downmix to stereo: Safari/iPad cannot decode AAC 5.1 (multichannel
+        # AAC in MP4 plays video-only in Apple WebKit). Forcing 2 channels
+        # keeps the output audible everywhere, not just in VLC/Chrome.
+        "-ac",
+        "2",
         "-b:a",
         _AUDIO_BITRATE,
         "-movflags",
@@ -115,25 +140,95 @@ def _convert_command(source: Path, out_path: Path) -> list[str]:
     ]
 
 
-def _transcode_to_mp4(source: Path, part: Path) -> None:
-    """Run ffmpeg into ``part``; raise RuntimeError with stderr on failure."""
+def _probe_duration(source: Path) -> float | None:
+    """Best-effort total duration in seconds via ffprobe (None on failure)."""
     proc = subprocess.run(
-        _convert_command(source, part),
+        [
+            _bin("ffprobe"),
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "json",
+            str(source),
+        ],
         capture_output=True,
         text=True,
+        timeout=_PROBE_TIMEOUT_SEC,
         check=False,
     )
+    if proc.returncode != 0:
+        return None
+    try:
+        duration = float(
+            json.loads(proc.stdout).get("format", {}).get("duration") or 0
+        )
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return None
+    return duration or None
+
+
+def _transcode_to_mp4(
+    source: Path, part: Path, movie_id: int, total_sec: float | None
+) -> None:
+    """Run ffmpeg into ``part``, tracking progress; raise RuntimeError on failure."""
+    proc = subprocess.Popen(
+        _convert_command(source, part) + ["-progress", "pipe:1"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    # stderr is drained on a side thread so a chatty ffmpeg can never fill the
+    # pipe while we consume stdout (-loglevel error keeps it tiny anyway).
+    stderr_parts: list[str] = []
+
+    def _drain_stderr() -> None:
+        assert proc.stderr is not None
+        stderr_parts.append(proc.stderr.read())
+
+    reader = threading.Thread(target=_drain_stderr, daemon=True)
+    reader.start()
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        _handle_progress_line(movie_id, line, total_sec)
+    proc.wait()
+    reader.join(timeout=5)
     if proc.returncode != 0 or not part.is_file():
-        raise RuntimeError(proc.stderr.strip()[:500] or "ffmpeg failed")
+        raise RuntimeError("".join(stderr_parts).strip()[:500] or "ffmpeg failed")
+
+
+def _handle_progress_line(movie_id: int, line: str, total_sec: float | None) -> None:
+    """Parse one ffmpeg ``-progress`` line (key=value) and store the percent."""
+    if not total_sec:
+        return
+    key, _, value = line.strip().partition("=")
+    try:
+        # ffmpeg 7.x writes MICROseconds into both out_time_us and out_time_ms
+        # (verified: out_time_ms=500000 alongside out_time=00:00:00.500000).
+        # Dividing out_time_ms by 1_000 would inflate progress 1000x and pin
+        # the bar at 100% within seconds, so both keys divide by 1_000_000.
+        if key in ("out_time_us", "out_time_ms"):
+            out_sec = int(value) / 1_000_000
+        else:
+            return
+    except ValueError:
+        return
+    _set_progress(movie_id, min(out_sec / total_sec * 100.0, 100.0))
+
+
+def _set_progress(movie_id: int, percent: float) -> None:
+    with _STATUS_LOCK:
+        _PROGRESS[movie_id] = percent
 
 
 def _delete_source(source: Path) -> None:
     """Remove the original file and any HLS cache generated for it."""
+    cache_dir = cache_dir_for(source)  # needs the file to pick the audio track
     try:
         source.unlink()
     except OSError:
         logger.warning("Could not delete original %s", source)
-    cache_dir = cache_dir_for(source)
     if cache_dir.exists():
         shutil.rmtree(cache_dir, ignore_errors=True)
 
@@ -153,14 +248,14 @@ def _run_conversion(movie_id: int) -> None:
     try:
         movie = session.get(Movie, movie_id)
         if movie is None:
-            _set_status(movie_id, "failed", "Movie not found")
+            _set_status(movie_id, "failed", "Película no encontrada")
             return
         source = Path(movie.file_path)
         if not source.is_file():
-            _set_status(movie_id, "failed", "Media file missing")
+            _set_status(movie_id, "failed", "Falta el archivo de vídeo")
             return
         if not needs_conversion(source):
-            _set_status(movie_id, "failed", "Already an MP4")
+            _set_status(movie_id, "failed", "Ya es un MP4")
             return
         target = source.with_suffix(".mp4")
         part = target.with_name(f"{target.name}.part")
@@ -168,7 +263,11 @@ def _run_conversion(movie_id: int) -> None:
             if part.exists():
                 part.unlink()
             _set_status(movie_id, "running")
-            _transcode_to_mp4(source, part)
+            # Always probe the real file: ``movie.duration_sec`` can carry a
+            # corrupt value from a bad scanner probe (e.g. 6s for a 100-min
+            # movie), which would make the progress bar hit 100% instantly.
+            total_sec = _probe_duration(source)
+            _transcode_to_mp4(source, part, movie_id, total_sec)
             _finalize(session, movie, source, target, part)
             _set_status(movie_id, "done")
         except Exception as exc:  # noqa: BLE001 — worker must survive
@@ -183,6 +282,8 @@ def _run_conversion(movie_id: int) -> None:
 def _set_status(movie_id: int, status: str, error: str | None = None) -> None:
     with _STATUS_LOCK:
         _STATUS[movie_id] = status
+        if status == "done":
+            _PROGRESS[movie_id] = 100.0
         if error is None:
             _ERRORS.pop(movie_id, None)
         else:
