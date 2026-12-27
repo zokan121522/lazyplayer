@@ -38,6 +38,9 @@ pgdata/
 *.mov
 *.m3u8
 
+# --- Working notes ---
+/tmp/
+
 # --- IDEs ---
 .idea/
 .vscode/
